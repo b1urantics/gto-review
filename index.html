@@ -2714,8 +2714,8 @@ const CardEye = (() => {
     }
     return o;
   }
-  function toGrid(test, x0, y0, bw, bh, GW, GH) {
-    const g = new Float32Array(GW * GH), K = 4;
+  function toGrid(test, x0, y0, bw, bh, GW, GH, K) {
+    const g = new Float32Array(GW * GH); K = K || 4;
     for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
       let s = 0;
       for (let b = 0; b < K; b++) for (let a = 0; a < K; a++) if (test(Math.floor(x0 + (i + (a + 0.5) / K) * bw / GW), Math.floor(y0 + (j + (b + 0.5) / K) * bh / GH))) s++;
@@ -2724,6 +2724,12 @@ const CardEye = (() => {
     return blur(g, GW, GH);
   }
   function dist(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; }
+  function distB(a, b, lim) {   // the same, but gives up once it can't beat lim
+    const n = a.length, L = lim * n; let s = 0;
+    for (let i = 0; i < n; i++) { s += Math.abs(a[i] - b[i]); if ((i & 31) === 31 && s > L) return 9; }
+    return s / n;
+  }
+  const unpacked = new Map(), unp = s => { let g = unpacked.get(s); if (!g) { g = unpack(s); unpacked.set(s, g); } return g; };
   const pack = g => { let s = ""; for (let i = 0; i < g.length; i++) s += String.fromCharCode(Math.round(g[i] * 15) + 65); return s; };
   const unpack = s => { const g = new Float32Array(s.length); for (let i = 0; i < s.length; i++) g[i] = (s.charCodeAt(i) - 65) / 15; return g; };
 
@@ -2756,6 +2762,12 @@ const CardEye = (() => {
       }
       if (sx === 1) for (let s = 0; s < 4; s++) { clear(); ctx.font = wt + " 80px " + f; ctx.textBaseline = "middle"; ctx.textAlign = "center"; ctx.fillText(["♠", "♥", "♦", "♣"][s] + "︎", S / 2, S / 2); add(out.s, glyph(ctx, S, SW, SH), s); }
     }
+    // a condensed "10" as many decks print it: a plain bar and a tall narrow ring
+    for (const [bw, gap, ow] of [[9, 6, 26], [11, 8, 30], [12, 10, 36], [8, 5, 22]]) {
+      clear(); const W = bw + gap + ow, x0 = (S - W) / 2, y0 = 20, H = 70, t = Math.max(7, bw * 0.85);
+      ctx.fillRect(x0, y0, bw, H); ctx.beginPath(); ctx.ellipse(x0 + bw + gap + ow / 2, y0 + H / 2, ow / 2, H / 2, 0, 0, 7); ctx.ellipse(x0 + bw + gap + ow / 2, y0 + H / 2, Math.max(3, ow / 2 - t), H / 2 - t, 0, 0, 7, true); ctx.fill("evenodd");
+      add(out.r, glyph(ctx, S, RW, RH), 8);
+    }
     for (let s = 0; s < 4; s++) for (const v of [0, 1]) for (const sx of [1, 0.8]) { clear(); ctx.setTransform(sx * 0.9, 0, 0, 0.9, 10 + (1 - sx) * 45, 10); suitPath(ctx, s, v); add(out.s, glyph(ctx, S, SW, SH), s); }
     return (base = out);
   }
@@ -2771,8 +2783,8 @@ const CardEye = (() => {
 
   function scores(list, lk, g, ar, allowed, pen, aw) {   // best distance for every label
     const best = {}, L = learned[lk]; aw = aw == null ? 0.12 : aw;
-    for (const t of list) { const d = dist(g, t.g) + aw * Math.abs(Math.log(ar / t.ar)) + (allowed && allowed.indexOf(t.l) < 0 ? pen : 0); if (best[t.l] == null || d < best[t.l]) best[t.l] = d; }
-    for (const k in L) for (const t of L[k]) { const l = +k, d = 0.85 * (dist(g, unpack(t.g)) + aw * Math.abs(Math.log(ar / t.a))) + (allowed && allowed.indexOf(l) < 0 ? pen : 0); if (best[l] == null || d < best[l]) best[l] = d; }
+    for (const t of list) { const e = aw * Math.abs(Math.log(ar / t.ar)) + (allowed && allowed.indexOf(t.l) < 0 ? pen : 0), b = best[t.l] == null ? Infinity : best[t.l], d = distB(g, t.g, b - e) + e; if (d < b) best[t.l] = d; }
+    for (const k in L) for (const t of L[k]) { const l = +k, e = 0.85 * aw * Math.abs(Math.log(ar / t.a)) + (allowed && allowed.indexOf(l) < 0 ? pen : 0), b = best[l] == null ? Infinity : best[l], d = 0.85 * distB(g, unp(t.g), (b - e) / 0.85) + e; if (d < b) best[l] = d; }
     return best;
   }
   function top(best) { const ks = Object.keys(best).map(Number).sort((a, b) => best[a] - best[b]); return { l: ks[0], d: best[ks[0]], m: ks.length > 1 ? best[ks[1]] - best[ks[0]] : 1 }; }
@@ -3014,7 +3026,7 @@ const CardEye = (() => {
     const gridOf = (set, bx, cx, cy, rx, ry, ax, ay, GW, GH) => {
       const Q = 4, ids = new Set(set.map(c => c.id));
       const test = (U, V) => { const u = U / Q, v = V / Q, x = Math.round(cx + u * rx + v * ax), y = Math.round(cy + u * ry + v * ay); return x >= 0 && y >= 0 && x < w && y < h && ids.has(L.lab[y * w + x]); };
-      return toGrid(test, bx.u0 * Q, bx.v0 * Q, (bx.u1 - bx.u0) * Q, (bx.v1 - bx.v0) * Q, GW, GH);
+      return toGrid(test, bx.u0 * Q, bx.v0 * Q, (bx.u1 - bx.u0) * Q, (bx.v1 - bx.v0) * Q, GW, GH, 2);
     };
     for (const P of pairs) {
       // a "10" is two shapes side by side with the suit under the middle, so a close twin of the rank shape is tried as well
@@ -3024,6 +3036,8 @@ const CardEye = (() => {
         if (c === P.A || c === P.B || c.s < P.A.s * 0.7 || c.s > P.A.s * 1.45) continue;
         const dd = Math.hypot(c.cx - P.A.cx, c.cy - P.A.cy), dB = Math.hypot(P.B.cx - c.cx, P.B.cy - c.cy);
         if (dd < P.A.s * 0.25 || dd > P.A.s * 1.15 || Math.abs(dB - dA) > P.A.s * 0.75) continue;
+        const al = Math.abs((c.cx - P.A.cx) * (P.B.cx - P.A.cx) + (c.cy - P.A.cy) * (P.B.cy - P.A.cy)) / (dA || 1);
+        if (al > dd * 0.5) continue;   // the two halves of a 10 sit side by side across the rank-to-suit line
         if (dd < tb) { tb = dd; twin = c; }
       }
       if (twin) opts.push([P.A, twin]);
@@ -3035,6 +3049,7 @@ const CardEye = (() => {
       if (sb.v0 < rb.v1 - (rb.v1 - rb.v0) * 0.25) continue;   // the suit must sit below the rank
       const rH = rb.v1 - rb.v0, rar = (rb.u1 - rb.u0) / rH, sar = (sb.u1 - sb.u0) / (sb.v1 - sb.v0);
       if (rar > (rank.length === 2 ? 3.2 : 2.4) || sar < 0.35 || sar > 2.5) continue;
+      if (rank.length === 2 && Math.min(...rank.map(c => { const b = frameBox([c], rcx, rcy, rx, ry, ax, ay); return (b.u1 - b.u0) / (b.v1 - b.v0); })) > 0.9) continue;   // one half of a 10 is a slim 1
       const rg = gridOf(rank, rb, rcx, rcy, rx, ry, ax, ay, RW, RH), sg = gridOf([P.B], sb, rcx, rcy, rx, ry, ax, ay, SW, SH);
       // colour: the ink against the paper right around it
       const inkC = [0, 0, 0], pap = [0, 0, 0]; let ni = 0, np = 0; const ids = new Set(rank.concat([P.B]).map(c => c.id));
@@ -3050,14 +3065,20 @@ const CardEye = (() => {
       const mxw = Math.max(...rw2) || 1, f = (rw2[3] + rw2[4] - rw2[1] - rw2[2]) / 2 / mxw;
       if (mS[0] != null) mS[0] += 1.5 * Math.max(0, 0.17 - f); if (mS[3] != null) mS[3] += 1.5 * Math.max(0, f - 0.17);
       if (!NOCUE) cue(mR, mS, rf, sf, true);
-      const R = top(mR), S = top(mS);
+      if (rank.length === 1) delete mR[8];   // one shape alone is never a 10
+      let R = top(mR); const S = top(mS);
+      if (rank.length === 2) {   // two shapes side by side over a suit can only be a 10, however narrow the deck prints it
+        if (mR[8] == null || mR[8] > 0.42) continue;
+        const o = Object.keys(mR).filter(k => +k !== 8).reduce((a, k) => Math.min(a, mR[k]), 1); if (mR[8] > o + 0.05) continue; R = { l: 8, d: Math.min(mR[8], 0.3), m: Math.max(0, o - mR[8]) + 0.05 };
+      }
       if (R.d > 0.3 || S.d > 0.3) continue;
-      if ((R.l === 8) !== (rank.length === 2)) continue;   // a 10 shows two shapes, every other rank one
       out.push({ rank: R.l, suit: S.l, card: R.l * 4 + S.l, dR: R.d, mR: R.m, dS: S.d, mS: S.m, col, score: R.d + S.d, ids: [...ids], rf, sf, mRival: rivalGap(mR, mS, R.l, S.l), glyph: { rg: pack(rg), rar, sg: pack(sg), sar } });
       const o = out[out.length - 1]; o.sure = R.d < 0.2 && R.m > 0.04 && S.d < 0.2 && S.m > 0.04 && !closeCall(o);
       }
     }
     // keep the best reading of each place: no shape may be used twice
+    // a single shape that is half of a good "10" with the same suit is that 10
+    for (const o of out) if (o.rank !== 8 && out.some(t => t.rank === 8 && t.suit === o.suit && t.ids.length === 3 && o.ids.every(i => t.ids.includes(i)) && t.dR < o.dR + 0.04)) o.score += 0.2;
     out.sort((a, b) => a.score - b.score);
     const used = new Set(), keep = [];
     for (const o of out) { if (o.ids.some(i => used.has(i)) || keep.some(k => k.card === o.card)) continue; o.ids.forEach(i => used.add(i)); keep.push(o); if (keep.length === 3) break; }
@@ -3154,10 +3175,10 @@ function camLock(i) {   // a card counts as read once the same answer comes back
 }
 function peekLocks() {   // cards seen again and again in the last few frames; one or two corners can be in view at once
   const cnt = {}, best = {}, sure = {};
-  for (const f of CAM.hist) for (const r of f || []) { cnt[r.card] = (cnt[r.card] || 0) + 1; if (r.sure) sure[r.card] = 1; if (!best[r.card] || r.score < best[r.card].score) best[r.card] = r; }
+  for (const f of CAM.hist) for (const r of f || []) { cnt[r.card] = (cnt[r.card] || 0) + 1; if (r.sure) sure[r.card] = (sure[r.card] || 0) + 1; if (!best[r.card] || r.score < best[r.card].score) best[r.card] = r; }
   const u = camUsed(), riv = {};   // frames where a look-alike showed up instead of this card (two look-alikes seen together are two real cards)
   for (const f of CAM.hist) { const seen = new Set((f || []).map(r => r.card)); for (const c in cnt) if (!seen.has(+c) && CardEye.RIVAL(+c).some(x => seen.has(x))) riv[c] = (riv[c] || 0) + 1; }
-  return Object.keys(cnt).map(Number).filter(c => !u.has(c) && (riv[c] ? cnt[c] >= riv[c] + 3 && cnt[c] >= 4 : (cnt[c] >= 3 && sure[c]) || cnt[c] >= 4)).sort((a, b) => cnt[b] - cnt[a]).slice(0, CAM.slots.length).map(c => Object.assign({}, best[c], { sure: (!!sure[c] && !riv[c]) || cnt[c] >= 6 }));
+  return Object.keys(cnt).map(Number).filter(c => !u.has(c) && (riv[c] ? cnt[c] >= riv[c] + 3 && cnt[c] >= 5 : (cnt[c] >= 3 && sure[c] >= 2) || cnt[c] >= 5)).sort((a, b) => cnt[b] - cnt[a]).slice(0, CAM.slots.length).map(c => Object.assign({}, best[c], { sure: (!!sure[c] && !riv[c]) || cnt[c] >= 6 }));
 }
 function peekGuess() {   // for "Read now": the most often seen cards, even if not settled yet
   const cnt = {}, best = {};
@@ -3181,7 +3202,7 @@ function camTick() {
     if (C.mode === "peek") {
       const b = camLayout()[0], img = camCrop(v, VW, VH, (b.x - R.left - ox) / sc, (b.y - R.top - oy) / sc, b.w / sc, b.h / sc, 360);
       let r = []; try { r = img ? CardEye.readIndex(img) : []; } catch (e) { r = []; }
-      C.hist.push(r); if (C.hist.length > 8) C.hist.shift();
+      C.hist.push(r.slice(0, C.slots.length)); if (C.hist.length > 8) C.hist.shift();   // a third reading in one look is mostly noise
       for (const lk of peekLocks()) {   // a card stays read once it settles, so the corners can be shown one after the other
         if (C.locked.length >= C.slots.length || C.locked.some(x => x.card === lk.card)) continue;
         const twin = C.locked.find(x => CardEye.RIVAL(x.card).includes(lk.card));
