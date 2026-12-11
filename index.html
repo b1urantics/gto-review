@@ -79,8 +79,8 @@ main{display:flex;flex-direction:column;gap:14px}
 .picker button:disabled{opacity:.22;cursor:default}
 .picker p{margin:0;font-size:13.5px;color:var(--muted)}
 .updbar{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:60;min-height:52px;border:0;border-radius:14px;background:linear-gradient(180deg,var(--gold2),var(--gold));color:var(--gold-ink);font:700 16px var(--font-body);box-shadow:0 8px 24px rgba(0,0,0,.4)}
-.picker.deck{gap:5px;padding:10px}.picker .dk{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.picker .dk:nth-child(4){margin-bottom:6px}
-.picker.deck button{min-height:46px;padding:0;font:800 19px/1 var(--font-display);background:linear-gradient(160deg,var(--card),var(--card2));border:0;display:flex;align-items:center;justify-content:center;gap:1px}
+.picker.deck{gap:5px;padding:10px}.picker.deck{gap:4px}.picker .dk{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.picker.deck button{min-height:38px;padding:0;font:800 19px/1 var(--font-display);background:linear-gradient(160deg,var(--card),var(--card2));border:0;display:flex;align-items:center;justify-content:center;gap:1px}
 .picker.deck button i{font:400 17px/1 var(--font-body);font-style:normal}
 .step{display:flex;flex-direction:column;scroll-margin:calc(120px + env(safe-area-inset-top,0px))}
 .note{font-size:14.5px;color:var(--muted);margin:0}
@@ -1805,8 +1805,8 @@ function deckPicker(slot) {   // board and shown cards: the whole deck on screen
   const target = g.indexOf(state.ui.pick) >= 0 ? state.ui.pick : state.ui.pick == null ? g.find(x => getCard(x) == null) : null; if (!target) return "";
   const used = usedCards(target), left = g.filter(x => getCard(x) == null && x !== target).length + 1;
   let h = '<div class="picker deck" role="group" aria-label="Tap the card">';
-  for (const ranks of [[12, 11, 10, 9, 8, 7, 6], [5, 4, 3, 2, 1, 0]]) for (let st = 0; st < 4; st++) {
-    h += '<div class="dk">'; for (const r of ranks) { const c = r * 4 + st; h += '<button class="' + SCLS[st] + '" data-a="deck" data-slot="' + target + '" data-v="' + c + '" aria-label="' + (RANKS[r] === "T" ? "10" : RANKS[r]) + " of " + SNAME[st] + '"' + (used.has(c) ? " disabled" : "") + ">" + (RANKS[r] === "T" ? "10" : RANKS[r]) + "<i>" + SYM[st] + "</i></button>"; } h += "</div>";
+  for (let r = 12; r >= 0; r--) {   // a row per rank, aces on top; columns are clubs, diamonds, hearts, spades
+    h += '<div class="dk">'; for (const st of [3, 2, 1, 0]) { const c = r * 4 + st; h += '<button class="' + SCLS[st] + '" data-a="deck" data-slot="' + target + '" data-v="' + c + '" aria-label="' + (RANKS[r] === "T" ? "10" : RANKS[r]) + " of " + SNAME[st] + '"' + (used.has(c) ? " disabled" : "") + ">" + (RANKS[r] === "T" ? "10" : RANKS[r]) + "<i>" + SYM[st] + "</i></button>"; } h += "</div>";
   }
   return h + "<p>" + (getCard(target) != null ? "Tap the right card to change it." : "Tap the card." + (left > 1 ? " " + left + " to go." : g.length > 1 ? " Last one." : "")) + "</p></div>";
 }
