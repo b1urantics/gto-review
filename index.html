@@ -134,6 +134,18 @@ main{display:flex;flex-direction:column;gap:14px}
 .adj{display:flex;gap:6px;flex-wrap:wrap;flex-basis:100%}
 .adj button{flex:1 1 0;min-width:44px;min-height:44px;border:1px solid var(--line);background:var(--surface2);border-radius:11px;font:600 14px var(--font-mono);padding:4px 2px}
 .adj.four{display:grid;grid-template-columns:repeat(4,1fr)}
+.amtshow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.amtshow b{font:700 30px var(--font-mono);color:var(--gold2)}
+.amtshow span{font-size:14px;color:var(--muted)}
+.qsz{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.qsz button{min-height:56px;border:1px solid var(--line);background:var(--surface2);border-radius:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 2px}
+.qsz button b{font:700 16px var(--font-body)}
+.qsz button span{font:600 12px var(--font-mono);color:var(--muted)}
+.qsz button.sel{border-color:var(--gold2);background:rgba(233,196,106,.16)}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.keypad button{min-height:54px;border:1px solid var(--line);background:var(--surface2);border-radius:13px;font:600 22px var(--font-mono)}
+.keypad button:active,.qsz button:active{background:var(--sunk)}
+.cam .camov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .foot{font-size:13px;color:#6F857A;margin:6px 4px 0;line-height:1.55}
 .saved{display:flex;flex-direction:column;gap:10px}
 .sv{display:flex;gap:8px;align-items:stretch}
@@ -2420,11 +2432,12 @@ function tableHTML(pre) {
   });
   return s + "</div>";
 }
-function sizingPanel(title, presets, z, max) {
-  let s = '<div class="sizing" id="now"><p class="lbl" style="margin:0">' + esc(title) + '</p><div class="chips">';
-  for (const [l, v] of presets) s += '<button class="chip' + (Math.abs(z.amt - v) < 0.01 ? " sel" : "") + '" data-a="size" data-v="' + v + '">' + l + "</button>";
-  s += '</div><div class="row"><label class="note" for="size-input">Or any amount $</label><input id="size-input" type="number" inputmode="decimal" step="0.05" min="0" max="' + (max * PE.BBV).toFixed(2) + '" value="' + (z.amt ? (z.amt * PE.BBV).toFixed(2) : "") + '"></div>';
-  s += '<div class="adj four" role="group" aria-label="Adjust amount">' + [-10, -5, -1, -0.25, 0.25, 1, 5, 10].map(v => '<button data-a="sizeadj" data-max="' + max + '" data-v="' + v + '">' + (v > 0 ? "+" : "−") + (Math.abs(v) < 1 ? "25¢" : "$" + Math.abs(v)) + "</button>").join("") + "</div>";
+function sizingPanel(title, presets, z, max) {   // big quick sizes, a live amount and a keypad, so a bet goes in with a few taps and no phone keyboard
+  const typed = z.txt != null && !z.fresh ? z.txt : "";
+  let s = '<div class="sizing" id="now"><p class="lbl" style="margin:0">' + esc(title) + '</p><div class="amtshow" aria-live="polite"><b>' + (typed ? "$" + esc(typed) : z.amt > 0 ? "$" + (z.amt * PE.BBV).toFixed(2) : "$0") + "</b><span>" + (z.amt > 0 ? (Math.round(z.amt * 10) / 10) + " bb" : "Tap a size or type it") + '</span></div><div class="qsz">';
+  for (const [l, v] of presets) s += '<button class="' + (Math.abs(z.amt - v) < 0.01 && !typed ? "sel" : "") + '" data-a="size" data-v="' + v + '"><b>' + l + "</b><span>" + (l === PE.bb(v) ? (Math.round(v * 10) / 10) + " bb" : PE.bb(v)) + "</span></button>";
+  s += '</div><div class="keypad" role="group" aria-label="Type the amount in dollars">' + ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"].map(k => '<button data-a="key" data-max="' + max + '" data-v="' + k + '"' + (k === "del" ? ' aria-label="Delete">⌫' : ">" + k) + "</button>").join("") + "</div>";
+  s += '<div class="adj four" role="group" aria-label="Adjust amount">' + [-5, -1, 1, 5].map(v => '<button data-a="sizeadj" data-max="' + max + '" data-v="' + v + '">' + (v > 0 ? "+" : "−") + "$" + Math.abs(v) + "</button>").join("") + "</div>";
   return s + '<div class="rowbtns"><button class="btn" id="size-ok" data-a="size-ok">' + sizeOkLabel(z) + '</button><button class="btn alt" data-a="size-cancel">Cancel</button></div></div>';
 }
 function sizeOkLabel(z) { return (z.type === "bet" ? "Bet " : "Raise to ") + (z.amt > 0 ? PE.bb(z.amt) : "…"); }
@@ -2487,8 +2500,8 @@ function streetCard(S, post, isLast) {
       const b = (t, l) => '<button class="chip" data-a="act" data-s="' + S.s + '" data-t="' + t + '">' + l + "</button>";
       if (me && n.d && n.d.rec && !(n.d.pick && n.d.pick.hold)) s += '<button class="chip go" data-a="dorec" data-s="' + S.s + '">' + (BOT.on ? "✓ Done, the bot did this" : "✓ I did the best play") + "</button>";
       const q = (f, l) => '<button class="chip" data-a="qbet" data-s="' + S.s + '" data-v="' + f + '">' + l + " " + PE.bb(r1(Math.min(n.stack, n.pot * f))) + "</button>";
-      if (n.toCall <= 0) s += b("check", "Check") + (!me && n.behind > 0 ? q(0.5, "Bet ½ pot") + q(1, "Bet pot") : "") + (n.behind > 0 ? b("bet", me ? "Bet…" : "Other bet…") : "") + (!me && post.order.length > 2 ? '<button class="chip ghost" data-a="chkto">Everyone checks to ' + (sesOn() ? "the bot" : "me") + "</button>" : "");
-      else s += b("fold", "Fold") + b("call", "Call " + PE.bb(Math.min(n.toCall, n.behind))) + (n.behind > n.toCall + 0.01 ? b("raise", "Raise…") : "");
+      if (n.toCall <= 0) s += b("check", "Check") + (!me && n.behind > 0 ? q(0.33, "Bet ⅓") + q(0.5, "Bet ½") + q(0.66, "Bet ⅔") + q(1, "Bet pot") : "") + (n.behind > 0 ? b("bet", me ? "Bet…" : "Other bet…") : "") + (!me && post.order.length > 2 ? '<button class="chip ghost" data-a="chkto">Everyone checks to ' + (sesOn() ? "the bot" : "me") + "</button>" : "");
+      else s += b("fold", "Fold") + b("call", "Call " + PE.bb(Math.min(n.toCall, n.behind))) + (!me && n.behind > n.toCall + 0.01 ? '<button class="chip" data-a="qraise" data-s="' + S.s + '">Raise 3x ' + PE.bb(r1(Math.min(n.stack, n.theirs * 3))) + "</button>" : "") + (n.behind > n.toCall + 0.01 ? b("raise", me ? "Raise…" : "Other raise…") : "");
       s += "</div></div>";
     }
   }
@@ -2874,6 +2887,12 @@ const CardEye = (() => {
       }
       if (sx === 1) for (let s = 0; s < 4; s++) { clear(); ctx.font = wt + " 80px " + f; ctx.textBaseline = "middle"; ctx.textAlign = "center"; ctx.fillText(["♠", "♥", "♦", "♣"][s] + "︎", S / 2, S / 2); add(out.s, glyph(ctx, S, SW, SH), s); }
     }
+    // a flat-topped 3, as some decks print it
+    for (const [lw, sx] of [[10, 1], [12, 0.8], [8, 0.9]]) {
+      clear(); ctx.setTransform(sx, 0, 0, 1, S / 2 * (1 - sx), 0); ctx.lineWidth = lw; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#000"; ctx.beginPath();
+      ctx.moveTo(32, 18); ctx.lineTo(76, 18); ctx.lineTo(50, 48); ctx.bezierCurveTo(84, 46, 86, 92, 54, 92); ctx.bezierCurveTo(42, 92, 34, 88, 28, 80); ctx.stroke();
+      add(out.r, glyph(ctx, S, RW, RH), 1);
+    }
     // a condensed "10" as many decks print it: a plain bar and a tall narrow ring
     for (const [bw, gap, ow] of [[9, 6, 26], [11, 8, 30], [12, 10, 36], [8, 5, 22]]) {
       clear(); const W = bw + gap + ow, x0 = (S - W) / 2, y0 = 20, H = 70, t = Math.max(7, bw * 0.85);
@@ -3090,8 +3109,9 @@ const CardEye = (() => {
   /* ---- reading just a corner index, e.g. when a card's corner is lifted toward the camera ----
      No whole card is needed: it looks for a rank with its suit beside it in any direction, turns the pair upright,
      and reads both. It returns every good rank-and-suit pair it sees, so one or two lifted corners can be read at once. */
+  let lastSeen = null;   // the shapes the last look found, for the live overlay
   function readIndex(img) {
-    const { width: w, height: h, data: px } = img, N = w * h, S0 = Math.min(w, h);
+    const { width: w, height: h, data: px } = img, N = w * h, S0 = Math.min(w, h); lastSeen = { w, h, shapes: [] };
     const mn = new Uint8Array(N); for (let i = 0, p = 0; i < N; i++, p += 4) mn[i] = Math.min(px[p], px[p + 1], px[p + 2]);
     const so = Array.from(mn).sort((a, b) => a - b), p90 = so[Math.floor(N * 0.9)], paperMin = Math.max(28, p90 * 0.38);
     const r = Math.max(4, Math.round(S0 * 0.07)), I = new Float64Array((w + 1) * (h + 1));
@@ -3116,6 +3136,7 @@ const CardEye = (() => {
       let sx = 0, sy = 0; for (let y = c.y0; y <= c.y1; y++) for (let x = c.x0; x <= c.x1; x++) if (L.lab[y * w + x] === c.id) { sx += x; sy += y; }
       c.cx = sx / c.n; c.cy = sy / c.n; c.s = s; cs.push(c);
     }
+    lastSeen = { w, h, shapes: cs.map(c => [c.x0, c.y0, c.x1, c.y1]) };
     if (cs.length < 2 || cs.length > 140) return [];
     // likely pairs first: a suit a little smaller than the rank, about one rank-height away
     const pairs = [];
@@ -3169,6 +3190,7 @@ const CardEye = (() => {
       const Y0 = Math.max(0, Math.floor(Math.min(P.A.y0, P.B.y0) - P.A.s * 0.3)), Y1 = Math.min(h - 1, Math.ceil(Math.max(P.A.y1, P.B.y1) + P.A.s * 0.3));
       for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const q = y * w + x, p = q * 4; if (ids.has(L.lab[q])) { if (ink[q] === 2) { inkC[0] += px[p]; inkC[1] += px[p + 1]; inkC[2] += px[p + 2]; ni++; } } else if (!ink[q] && mn[q] > loc[q] * 0.9) { pap[0] += px[p]; pap[1] += px[p + 1]; pap[2] += px[p + 2]; np++; } }
       const col = ni && np ? inkColour(inkC.map(v => v / ni), pap.map(v => v / np)) : "k";
+      if (rank.length === 1) { const pg = gridOf(rank, rb, rcx, rcy, rx, ry, ax, ay, SW, SH), pS = top(scores(base.s, "s", pg, rar, null, 0, 0.05)), pR = top(scores(base.r, "r", rg, rar, null, 0, 0.05)); if (pS.d < 0.17 && pS.d < pR.d - 0.04) continue; }
       const mR = scores(base.r, "r", rg, rar, null, 0, 0.05), mS = scores(base.s, "s", sg, sar, COLOUR_SUITS[col], 0.09, 0.05);
       const rids = new Set(rank.map(c => c.id)), sid = P.B.id, Q = 4;
       const ft = (set, bx) => (U, V) => { const u = U / Q, v = V / Q, x = Math.round(rcx + u * rx + v * ax), y = Math.round(rcy + u * ry + v * ay); return x >= 0 && y >= 0 && x < w && y < h && set(L.lab[y * w + x]); };
@@ -3183,8 +3205,9 @@ const CardEye = (() => {
         if (mR[8] == null || mR[8] > 0.42) continue;
         const o = Object.keys(mR).filter(k => +k !== 8).reduce((a, k) => Math.min(a, mR[k]), 1); if (mR[8] > o + 0.05) continue; R = { l: 8, d: Math.min(mR[8], 0.3), m: Math.max(0, o - mR[8]) + 0.05 };
       }
-      if (R.d > 0.3 || S.d > 0.3) continue;
-      out.push({ rank: R.l, suit: S.l, card: R.l * 4 + S.l, dR: R.d, mR: R.m, dS: S.d, mS: S.m, col, score: R.d + S.d, ids: [...ids], rf, sf, mRival: rivalGap(mR, mS, R.l, S.l), glyph: { rg: pack(rg), rar, sg: pack(sg), sar } });
+      if (R.d > 0.3 || S.d > 0.25 || R.d + S.d > 0.48) continue;   // an index's suit matches closely; loose matches are pips, shadows and card edges
+      const bb = set => [Math.min(...set.map(c => c.x0)), Math.min(...set.map(c => c.y0)), Math.max(...set.map(c => c.x1)), Math.max(...set.map(c => c.y1))];
+      out.push({ k: P.B.s / Math.max(...rank.map(c => c.s)), box: { r: bb(rank), s: bb([P.B]) }, rank: R.l, suit: S.l, card: R.l * 4 + S.l, dR: R.d, mR: R.m, dS: S.d, mS: S.m, col, score: R.d + S.d, ids: [...ids], rf, sf, mRival: rivalGap(mR, mS, R.l, S.l), glyph: { rg: pack(rg), rar, sg: pack(sg), sar } });
       const o = out[out.length - 1]; o.sure = R.d < 0.2 && R.m > 0.04 && S.d < 0.2 && S.m > 0.04 && !closeCall(o);
       }
     }
@@ -3206,19 +3229,14 @@ const CardEye = (() => {
   }
   function forget() { learned = { r: {}, s: {} }; try { localStorage.removeItem(LKEY); } catch (e) { /* ignore */ } }
   const learnedCount = () => Object.values(learned.r).reduce((a, l) => a + l.length, 0);
-  return { readCard, readIndex, RIVAL, setCue: v => { NOCUE = !v; }, findCards, learn, forget, learnedCount, warm: buildBase };
+  return { seen: () => lastSeen, readCard, readIndex, RIVAL, setCue: v => { NOCUE = !v; }, findCards, learn, forget, learnedCount, warm: buildBase };
 })();
-
 /* ---------- camera: read real cards in bot mode ----------
    The phone's camera looks at the cards you lay on the table, CardEye reads each one on the phone, and you check the result
    before anything is filled in. Nothing from the camera is saved or sent anywhere. */
 const CAMICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 const CAM = { locked: [], el: null, video: null, stream: null, slots: [], where: "", stage: "live", hist: [], reads: [], sel: 0, rank: null, msg: "", busy: false, timer: 0, work: null, mode: "scan", light: false };
-function scanBtn(group, where) {   // shown in bot mode next to any cards still to fill in
-  if (!BOT.on) return "";
-  const empty = group.filter(s => getCard(s) == null); if (!empty.length) return "";
-  return '<button class="chip scan" data-a="scan" data-v="' + esc(empty.join(",")) + '" data-w="' + esc(where) + '">' + CAMICON + "<span>Scan " + (empty.length === 1 ? "the card" : empty.length + " cards") + " with the camera</span></button>";
-}
+function scanBtn() { return ""; }   // the whole-card photo scan is retired: peeking at lifted corners is the only camera reader now
 function peekBtn(group) {   // the bot's own hand in a bot session: read it from lifted corners so nobody else at the table sees it
   if (!sesOn()) return "";
   const empty = group.filter(s => getCard(s) == null); if (!empty.length) return "";
@@ -3247,11 +3265,11 @@ function camDraw() {
   if (C.stage === "live" && C.mode === "peek") {
     const got = C.locked.length;
     p = '<p class="camh">' + (C.msg ? esc(C.msg) : got ? "Got " + (got === 1 ? "one" : got) + ". " + (got < n ? "Now lift the other card's corner." : "") : "Hold the phone a few inches above the bot's cards. Lift the corner of one or both cards so the number and suit face the box.") + '</p><p class="camh small">It reads the small corner, so the cards can stay low and covered. Pictures stay on this phone and are never saved.</p>';
-    p += '<div class="rowbtns"><button class="btn" data-c="now">Read now</button>' + (C.torch ? '<button class="btn alt" data-c="light">' + (C.light ? "Light off" : "Light on") + "</button>" : '<button class="btn alt" data-c="photo">Take a photo instead</button>') + "</div>";
+    p += '<div class="rowbtns"><button class="btn" data-c="now">Read now</button>' + (C.torch ? '<button class="btn alt" data-c="light">' + (C.light ? "Light off" : "Light on") + "</button>" : "") + "</div>";
   } else if (C.stage === "live") {
     const got = C.slots.map((_, i) => camLock(i)).filter(Boolean).length;
     p = '<p class="camh">' + (C.msg ? esc(C.msg) : got ? "Read " + got + " of " + n + ". Hold still for the rest." : "Lay " + (n === 1 ? "the card face up in the box" : "the " + n + " cards face up, one in each box, with a little space between them") + ". Hold the phone flat about a foot above.") + '</p><p class="camh small">Pictures stay on this phone and are never saved.</p>';
-    p += '<div class="rowbtns"><button class="btn" data-c="now">Read now</button><button class="btn alt" data-c="photo">Take a photo instead</button></div>';
+    p += '<div class="rowbtns"><button class="btn" data-c="now">Read now</button></div>';
   } else if (C.stage === "check") {
     const u = camUsed(), dup = new Set(), seen = new Set();
     C.reads.forEach(r => { if (r.card != null) { if (seen.has(r.card) || u.has(r.card)) dup.add(r.card); seen.add(r.card); } });
@@ -3269,7 +3287,7 @@ function camDraw() {
     p += '<p class="camh small">' + (dup.size ? "The same card shows up twice. Fix the one that's wrong." : miss ? "Pick any card it couldn't read." : unsure ? "I wasn't sure about " + (unsure === 1 ? "one of these" : unsure + " of these") + ", so give " + (unsure === 1 ? "it" : "them") + " a quick look." : "They all read clearly.") + "</p>";
     p += (CardEye.learnedCount() ? '<button class="link" data-c="forget">Forget what it learned from your deck</button>' : "") + '<div class="rowbtns"><button class="btn" data-c="use"' + (miss || dup.size ? " disabled" : "") + ">Use " + (n === 1 ? "this card" : "these cards") + '</button><button class="btn alt" data-c="again">Scan again</button></div>';
   } else {
-    p = '<p class="camh">' + esc(C.msg) + '</p><div class="rowbtns"><button class="btn" data-c="photo">Take a photo instead</button><button class="btn alt" data-c="close">Pick them by hand</button></div>';
+    p = '<p class="camh">' + esc(C.msg) + '</p><div class="rowbtns"><button class="btn" data-c="again">Try again</button><button class="btn alt" data-c="close">Pick them by hand</button></div>';
   }
   const panel = C.el.querySelector(".campanel"); panel.innerHTML = p; panel.className = "campanel" + (C.stage === "check" ? " sheet" : "");
   C.el.querySelector(".camtitle").textContent = (C.stage === "check" ? "Check " : C.mode === "peek" ? "Peek at " : "Scan ") + C.where;
@@ -3313,7 +3331,8 @@ function camTick() {
     const R = v.getBoundingClientRect(), sc = Math.max(R.width / VW, R.height / VH), ox = (R.width - VW * sc) / 2, oy = (R.height - VH * sc) / 2;
     if (C.mode === "peek") {
       const b = camLayout()[0], img = camCrop(v, VW, VH, (b.x - R.left - ox) / sc, (b.y - R.top - oy) / sc, b.w / sc, b.h / sc, 360);
-      let r = []; try { r = img ? CardEye.readIndex(img) : []; } catch (e) { r = []; }
+      let r = []; const t0 = performance.now(); try { r = img ? CardEye.readIndex(img) : []; } catch (e) { r = []; }
+      C.looks = (C.looks || 0) + 1; C.ms = Math.round(performance.now() - t0);
       C.hist.push(r.slice(0, C.slots.length)); if (C.hist.length > 8) C.hist.shift();   // a third reading in one look is mostly noise
       for (const lk of peekLocks()) {   // a card stays read once it settles, so the corners can be shown one after the other
         if (C.locked.length >= C.slots.length || C.locked.some(x => x.card === lk.card)) continue;
@@ -3321,7 +3340,8 @@ function camTick() {
         if (twin) { twin.sure = false; lk.sure = false; }   // two look-alikes in a row: ask for a quick look at both
         C.locked.push(lk);
       }
-      if (C.locked.length === C.slots.length) { camCheck(C.locked); return; }
+      camOverlay(b, img, r.slice(0, C.slots.length));
+      if (C.locked.length === C.slots.length) { camOverlay(null); camCheck(C.locked); return; }
       camDraw(); C.timer = setTimeout(camTick, 60); return;
     }
     camLayout().forEach((b, i) => {
@@ -3337,7 +3357,7 @@ function camTick() {
   C.timer = setTimeout(camTick, 120);
 }
 function camCheck(reads) {
-  const C = CAM; C.stage = "check"; C.rank = null;
+  const C = CAM; C.stage = "check"; C.rank = null; camOverlay(null);
   C.reads = C.slots.map((_, i) => { const r = reads[i]; return r ? { card: r.card, sure: !!r.sure, glyph: r.glyph, read: r.card } : { card: null, sure: false, glyph: null, read: null }; });
   const first = C.reads.findIndex(r => r.card == null || !r.sure); C.sel = first >= 0 ? first : -1;
   if (C.video) try { C.video.pause(); } catch (e) { /* ignore */ }
@@ -3346,7 +3366,7 @@ function camCheck(reads) {
 async function camStart() {
   const C = CAM; C.stage = "live"; C.hist = []; C.locked = []; C.msg = ""; camDraw();
   if (C.stream) { try { await C.video.play(); } catch (e) { /* ignore */ } camTick(); return; }
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { C.stage = "error"; C.msg = "The live camera isn't available here, but you can take a photo of the cards instead."; camDraw(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { C.stage = "error"; C.msg = "The live camera isn't available here, so pick the cards by hand."; camDraw(); return; }
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
     if (!C.el) { s.getTracks().forEach(t => t.stop()); return; }
@@ -3361,49 +3381,50 @@ async function camStart() {
     setTimeout(() => { try { CardEye.warm(); } catch (e) { /* ignore */ } C.msg = ""; camTick(); }, 30);
   } catch (e) {
     C.stage = "error";
-    C.msg = e && (e.name === "NotAllowedError" || e.name === "SecurityError") ? "The camera is turned off for this app. You can allow it in Settings, or take a photo instead." : "The camera didn't start. You can take a photo of the cards instead.";
+    C.msg = e && (e.name === "NotAllowedError" || e.name === "SecurityError") ? "The camera is turned off for this app. You can allow it in Settings, then try again." : "The camera didn't start. Try again, or pick the cards by hand.";
     camDraw();
   }
 }
-function camStop() { const C = CAM; clearTimeout(C.timer); C.timer = 0; if (C.stream) C.stream.getTracks().forEach(t => t.stop()); C.stream = null; if (C.video) C.video.srcObject = null; }
+function camStop() { const C = CAM; camOverlay(null); clearTimeout(C.timer); C.timer = 0; if (C.stream) C.stream.getTracks().forEach(t => t.stop()); C.stream = null; if (C.video) C.video.srcObject = null; }
 function camClose() { camStop(); if (CAM.el) CAM.el.remove(); CAM.el = null; CAM.video = null; document.documentElement.classList.remove("camopen"); }
 function camOpen(slots, where, mode) {
   if (CAM.el) camClose();
   CAM.mode = mode || "scan"; CAM.light = false; CAM.torch = false; CAM.slots = slots; CAM.where = where || "cards"; CAM.reads = []; CAM.sel = 0; CAM.rank = null;
-  const el = document.createElement("div"); el.className = "cam"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Scan cards with the camera");
-  el.innerHTML = '<video playsinline muted autoplay></video><div class="cgs"></div><div class="camtop"><b class="camtitle"></b><button class="camx" data-c="close" aria-label="Close the camera">✕</button></div><div class="campanel"></div><input type="file" accept="image/*" capture="environment" hidden>';
+  const el = document.createElement("div"); el.className = "cam"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Read cards with the camera");
+  el.innerHTML = '<video playsinline muted autoplay></video><div class="cgs"></div><div class="camtop"><b class="camtitle"></b><button class="camx" data-c="close" aria-label="Close the camera">✕</button></div><canvas class="camov" aria-hidden="true"></canvas><div class="campanel"></div>';
   document.body.appendChild(el); document.documentElement.classList.add("camopen");
   CAM.el = el; CAM.video = el.querySelector("video");
   el.addEventListener("click", camClick);
-  el.querySelector("input").addEventListener("change", camPhoto);
   camStart();
 }
-function camPhoto(ev) {
-  const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; if (!f) return;
-  const C = CAM, url = URL.createObjectURL(f), im = new Image();
-  C.msg = "Reading the photo…"; camDraw();
-  im.onload = () => {
-    URL.revokeObjectURL(url); if (!C.el) return;
-    const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k);
-    const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const ctx = cv.getContext("2d", { willReadFrequently: true }); ctx.drawImage(im, 0, 0, w, h);
-    if (C.mode === "peek") {   // a still photo of lifted corners: read the corners straight from it
-      const k2 = Math.min(1, 720 / Math.max(w, h)), w2 = Math.round(w * k2), h2 = Math.round(h * k2), cv2 = document.createElement("canvas"); cv2.width = w2; cv2.height = h2;
-      const x2 = cv2.getContext("2d", { willReadFrequently: true }); x2.drawImage(cv, 0, 0, w2, h2);
-      let rs = []; try { rs = CardEye.readIndex(x2.getImageData(0, 0, w2, h2)); } catch (e) { rs = []; }
-      C.msg = ""; camCheck(C.slots.map((_, i) => rs[i] || null)); return;
-    }
-    const boxes = CardEye.findCards(ctx.getImageData(0, 0, w, h), C.slots.length);
-    const reads = C.slots.map((_, i) => { const b = boxes[i]; if (!b) return null; const img = camCrop(cv, w, h, b.x, b.y, b.w, b.h); let r = null; try { r = img && CardEye.readCard(img); } catch (e) { r = null; } return r && r.card != null ? r : null; });
-    C.msg = ""; camCheck(reads);
-  };
-  im.onerror = () => { URL.revokeObjectURL(url); C.msg = "That photo couldn't be opened. Try again, or pick the cards by hand."; camDraw(); };
-  im.src = url;
+function camOverlay(b, img, reads) {   // draws what the peek reader sees over the cards: every shape it found, the corner it is reading, its guess and how sure it is
+  const cv = CAM.el && CAM.el.querySelector(".camov"); if (!cv) return;
+  const dpr = window.devicePixelRatio || 1, W = window.innerWidth, H = window.innerHeight;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+  if (!b || !img) return;
+  const kx = b.w / img.width, ky = b.h / img.height, map = q => [b.x + q[0] * kx, b.y + q[1] * ky, (q[2] - q[0] + 1) * kx, (q[3] - q[1] + 1) * ky];
+  const seen = CardEye.seen && CardEye.seen();
+  x.lineWidth = 1; x.strokeStyle = "rgba(255,255,255,.35)";
+  if (seen) for (const q of seen.shapes) { const m = map(q); x.strokeRect(m[0], m[1], m[2], m[3]); }
+  const cnt = {}, sure = {}; for (const f of CAM.hist) for (const o of f || []) { cnt[o.card] = (cnt[o.card] || 0) + 1; if (o.sure) sure[o.card] = (sure[o.card] || 0) + 1; }
+  x.font = "700 15px system-ui,sans-serif"; x.textBaseline = "bottom";
+  for (const o of reads) {
+    if (!o.box) continue;
+    const col = o.sure ? "#3ddc97" : "#f2c14e", rb = map(o.box.r), sb = map(o.box.s);
+    x.lineWidth = 2.5; x.strokeStyle = col; x.strokeRect(rb[0] - 3, rb[1] - 3, rb[2] + 6, rb[3] + 6); x.strokeRect(sb[0] - 3, sb[1] - 3, sb[2] + 6, sb[3] + 6);
+    const conf = Math.round(100 * Math.max(0, Math.min(1, 1 - (o.dR + o.dS) / 0.5))), need = (sure[o.card] || 0) >= 2 ? 3 : 5;
+    const lab = camName(o.card) + " " + conf + "% · " + Math.min(cnt[o.card] || 0, need) + "/" + need, tw = x.measureText(lab).width;
+    const lx = Math.max(b.x + 4, Math.min(b.x + b.w - tw - 14, Math.min(rb[0], sb[0]))), ly = Math.max(b.y + 26, Math.min(rb[1], sb[1]) - 8);
+    x.fillStyle = "rgba(0,0,0,.72)"; x.fillRect(lx - 2, ly - 22, tw + 12, 24); x.fillStyle = col; x.fillText(lab, lx + 4, ly - 1);
+  }
+  const st = (seen && seen.shapes.length ? seen.shapes.length + " shapes" : "No shapes yet") + (reads.length ? " · reading " + reads.length + (reads.length === 1 ? " corner" : " corners") : " · looking for a corner") + " · look " + (CAM.looks || 0) + " · " + (CAM.ms || 0) + " ms";
+  x.font = "600 12.5px system-ui,sans-serif"; const sw = x.measureText(st).width; x.fillStyle = "rgba(0,0,0,.6)"; x.fillRect(b.x + 6, b.y + 6, sw + 12, 20); x.fillStyle = "#fff"; x.fillText(st, b.x + 12, b.y + 22);
 }
 function camClick(ev) {
   const b = ev.target.closest("[data-c]"); if (!b || b.disabled) return;
   const C = CAM, a = b.dataset.c, v = b.dataset.v;
   if (a === "close") { camClose(); render(); return; }
-  if (a === "photo") { C.el.querySelector("input").click(); return; }
   if (a === "now") { if (C.mode === "peek") { const g = C.locked.concat(peekGuess().filter(x => !C.locked.some(l => l.card === x.card))); camCheck(C.slots.map((_, i) => g[i] || null)); } else camCheck(C.slots.map((_, i) => camGuess(i))); return; }
   if (a === "light") { C.light = !C.light; try { C.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: C.light }] }).catch(() => {}); } catch (e) { /* ignore */ } }
   if (a === "again") { C.reads = []; camStart(); return; }
@@ -3492,7 +3513,12 @@ const H = {
     BOT.rolls = {}; BOT.outcome = null; state.ui = { pick: "h0", rank: null, sizing: null, chart: null, toast: "" }; window.scrollTo(0, 0);
   },
   stk(v) { state.hand.stack = Math.max(2, Math.min(2000, Math.round((stackBB() + +v / PE.BBV) * 10) / 10)); if (sesOn()) SES.s.stack = state.hand.stack; state.ui.sizing = null; touch(); },
-  sizeadj(v, el) { const z = state.ui.sizing; if (!z) return; z.amt = Math.max(0, Math.min(+el.dataset.max, Math.round((z.amt + +v / PE.BBV) * 10) / 10)); },
+  key(v, el) {   // the bet keypad: digits build a dollar amount; the first key after a quick size starts a new number
+    const z = state.ui.sizing; if (!z) return; let t = z.fresh || z.txt == null ? "" : z.txt;
+    if (v === "del") t = t.slice(0, -1); else if (v === ".") { if (t.indexOf(".") < 0) t = (t || "0") + "."; } else { if (/\.\d\d$/.test(t) || t.replace(".", "").length >= 6) return; t = (t === "0" ? "" : t) + v; }
+    z.txt = t; z.fresh = false; z.amt = Math.min(+el.dataset.max, (parseFloat(t) || 0) / PE.BBV);
+  },
+  sizeadj(v, el) { const z = state.ui.sizing; if (!z) return; z.fresh = true; z.amt = Math.max(0, Math.min(+el.dataset.max, Math.round((z.amt + +v / PE.BBV) * 10) / 10)); },
   "su-n"(v) { const U = SES.setup, n = +v; U.n = n; U.seats = U.seats.slice(0, n); while (U.seats.length < n) U.seats.push(null); if (U.seats.indexOf("bot") < 0) U.seats[0] = "bot"; if (U.btn >= n) U.btn = 0; U.edit = null; },
   "su-edit"(v) { SES.setup.edit = SES.setup.edit === +v ? null : +v; },
   "su-pick"(v) { const U = SES.setup, i = U.edit; if (i == null) return; if (v === "bot") { const j = U.seats.indexOf("bot"); if (j >= 0) U.seats[j] = U.seats[i]; } U.seats[i] = v || null; U.edit = null; },
@@ -3530,6 +3556,7 @@ const H = {
   sdm(v) { const [pos, mode] = v.split(":"); SES.sd[pos] = { mode, cards: [null, null] }; SES.win = []; state.ui.pick = mode === "muck" ? null : "sd:" + pos + ":0"; state.ui.rank = null; },
   sdw(v) { const i = SES.win.indexOf(v); if (i >= 0) SES.win.splice(i, 1); else SES.win.push(v); },
   sesnext() { if (sesFinishHand()) window.scrollTo(0, 0); },
+  qraise(v, el) { const s = +el.dataset.s, S = state.A.post.streets[s], n = S.next; if (!n) return; pushAct(s, { type: "raise", amt: r1(Math.min(n.stack, n.theirs * 3)) }); },
   qbet(v, el) { const s = +el.dataset.s, S = state.A.post.streets[s], n = S.next; if (!n) return; pushAct(s, { type: "bet", amt: r1(Math.min(n.stack, n.pot * +v)) }); },
   chkto() {
     for (let k = 0; k < 9; k++) { const A = PE.analyze(state.hand); if (!A.post) break; const S = A.post.streets[A.post.streets.length - 1], n = S.next; if (!n || n.me || n.toCall > 0) break; const acts = state.hand.streets[S.s].acts; acts.length = S.used; acts.push({ who: n.who, type: "check" }); }
@@ -3577,7 +3604,7 @@ const H = {
     else if (t === "raise") state.ui.sizing = { s, type: "raise", amt: r1(Math.min(n.stack, n.theirs * 3)) };
     else pushAct(s, { type: t });
   },
-  size(v) { state.ui.sizing.amt = +v; },
+  size(v) { state.ui.sizing.amt = +v; state.ui.sizing.fresh = true; },
   "size-cancel"() { state.ui.sizing = null; },
   "size-ok"() {
     const z = state.ui.sizing; if (!z) return;
