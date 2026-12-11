@@ -667,6 +667,15 @@ function reshoveEq(O, open, inv, dead, d, key) {
 function allinBehind(st, hero) { return SEATS.filter(p => p !== hero && !st.folded[p] && st.contrib[p] < st.bet && !st.acted[p]).length; }
 // share of range O that range c also holds
 function rangeShare(c, O) { const p = new Float32Array(169); for (let i = 0; i < 169; i++) p[i] = Math.min(c[i], O[i]); return rangePct(p) / Math.max(0.001, rangePct(O)); }
+// the top `frac` of all hands by raw strength (equity against a random hand): the range of a player who re-raises far more than the charts
+let STR_ORD = null;
+function topRange(frac) {
+  if (!STR_ORD) { const e = eqVsRange(new Float32Array(169).fill(1)); STR_ORD = Array.from({ length: 169 }, (_, i) => i).sort((a, b) => e[b] - e[a]); }
+  const w = new Float32Array(169); let left = clamp(frac, 0.01, 1) * 1326;
+  for (const i of STR_ORD) { if (left <= 0) break; const row = Math.floor(i / 13), col = i % 13, n = row === col ? 6 : row < col ? 4 : 12; w[i] = Math.min(1, left / n); left -= n; }
+  return w;
+}
+const maxRange = (a, b) => { const o = new Float32Array(169); for (let i = 0; i < 169; i++) o[i] = Math.max(a[i], b[i]); return o; };
 let PROF = null, NAMES = {};
 const who = p => NAMES[p] || p;
 const shiftMemo = new Map();
@@ -736,12 +745,18 @@ function recPre(st, hero, ci, cn) {
       if (depth < 20) { const O = seatRange(st, hero); V = reshoveEq(O, R[0].amt, inv3, dead, STACK, [e3, eh, Math.round(depth * 2), Math.round(R[0].amt * 4), inv3, Math.round(dead * 4), rangePct(O).toFixed(3)].join("|")).S; }
       else V = depthAdj((VS_OPEN[e3] && VS_OPEN[e3][eh] && VS_OPEN[e3][eh].r) || TIGHT3, depth, "3bet");
       const q = PROF && PROF[b3];
-      if (q && q.cb3 >= 0.5 && (q.b3 <= 0.035 || q.b3 >= 0.15)) { const k = q.b3 <= 0.035 ? -0.9 * q.cb3 : 0.6 * q.cb3; V = shiftRange(V, k); ex.push(who(b3) + (k < 0 ? " almost never 3-bets (" + pct(q.b3) + "), so the bot expects a strong range and calls less." : " 3-bets " + pct(q.b3) + " of the time, so the bot expects a wider range and calls more.")); }
+      if (q && q.cb3 >= 0.5 && (q.b3 <= 0.035 || q.b3 >= 0.15)) { const k = q.b3 <= 0.035 ? -0.9 * q.cb3 : 0.6 * q.cb3; V = k > 0 && q.cb3 >= 0.8 ? maxRange(shiftRange(V, k), topRange(q.b3)) : shiftRange(V, k); ex.push(who(b3) + (k < 0 ? " almost never 3-bets (" + pct(q.b3) + "), so the bot expects a strong range and calls less." : " 3-bets " + pct(q.b3) + " of the time, so the bot expects a wider range and calls more.")); }
       c = brCall(V, pot, call, (allinBehind(st, hero) * 0.02 + callers * 0.06) * (pot + call));
     }
     else if (t) { r = t.r; c = t.c; }
     else { r = PREMIUM; c = CALL3; }
     if (shove) r = ZERO;
+    const q3 = PROF && PROF[b3];
+    if (!shove && q3 && q3.cb3 >= 0.5 && q3.b3 >= 0.15 && depth <= 60) {   // a light 3-bettor: 4-bet all-in with hands that beat their real range
+      const add = STACK - st.contrib[hero], fin = pot + (STACK - st.contrib[b3]) + add;
+      r = maxRange(r, brCall(topRange(q3.b3), fin - add, add, (allinBehind(st, hero) * 0.02 + callers * 0.06) * fin));
+      ex.push(who(b3) + " 3-bets " + pct(q3.b3) + " of the time, so the bot 4-bets all-in with more hands against it.");
+    }
     if (!shove && depth > 70) { c = depthAdj(c, depth, "call"); rl = "4-bet"; size = Math.min(STACK, Math.round(last.amt * 2.3 * 2) / 2); depthNote = " With deep stacks the 4-bet is a normal raise instead of a shove, and you can call the 3-bet a little wider in position."; }
     else if (!shove && depth < 35) c = depthAdj(c, depth, "call");
     ctx = shove ? b3 + " 3-bet all-in. Calling " + bb(Math.min(toCall, STACK - st.contrib[hero])) + " needs " + pct(Math.min(toCall, STACK - st.contrib[hero]) / (pot + Math.min(toCall, STACK - st.contrib[hero]))) + " equity against the hands " + b3 + " 3-bets all-in here, so call with about " + pct(rangeShare(c, seatRange(st, hero))) + " of the hands you opened." : depth > 70 ? "Facing a 3-bet with " + bb(STACK) + " stacks, you have room to 4-bet smaller or call." : "Facing a 3-bet with " + bb(STACK) + " stacks, the 4-bet is a shove and the calling range is tight.";
@@ -749,12 +764,28 @@ function recPre(st, hero, ci, cn) {
     rl = "4-bet all-in"; size = STACK; title = "Cold vs raise and 3-bet";
     if (shove) c = COLD4; else r = COLD4;
     ctx = "Facing a raise and a 3-bet without money invested, only premium hands continue.";
+    const t3 = R[1].seat, q = PROF && PROF[t3];
+    if (q && q.cb3 >= 0.5 && q.b3 >= 0.12 && depth <= 60) {   // a light 3-bettor: get it in with hands that beat their real range
+      const V = topRange(q.b3), others = SEATS.filter(p => p !== hero && p !== t3 && !st.folded[p] && st.contrib[p] > 0 && st.contrib[p] < st.bet).length, m = (allinBehind(st, hero) * 0.02 + others * 0.08);
+      const add = shove ? Math.min(toCall, STACK - st.contrib[hero]) : STACK - st.contrib[hero], fin = shove ? pot + add : pot + (STACK - st.contrib[t3]) + add;
+      const J = brCall(V, fin - add, add, m * fin);
+      if (shove) c = maxRange(c, J); else { r = maxRange(r, J); size = STACK; }
+      ex.push(who(t3) + " 3-bets " + pct(q.b3) + " of the time, so the bot gets all-in with more hands against it.");
+    }
   } else {
     const o = R[0].seat; title = hero + " vs 4-bet";
     c = R[1].seat === hero ? (VS4[st.eff(o)] || VS4.CO) : parseRange("KK+,AKs");
     if (R[1].seat === hero && shove && nR === 3) {
       const eo = st.eff(o), t4 = VS3[eo] && (VS3[eo][vs3Key(eo, eh)] || VS3[eo].blinds || VS3[eo].ip), call = Math.min(toCall, STACK - st.contrib[hero]);
       if (t4) c = brCall(depthAdj(t4.r, depth, "3bet"), pot, call, (allinBehind(st, hero) * 0.02 + callers * 0.06) * (pot + call));
+    }
+    const q4 = R[1].seat === hero && nR === 3 && PROF && PROF[o];
+    if (q4 && q4.cb4 >= 0.5 && q4.b4 >= 0.15 && depth <= 60) {   // a light 4-bettor: their 4-bets are the top b4 of the hands they open
+      const V = topRange(q4.b4 * clamp(q4.pfr, 0.1, 0.6)), m = (allinBehind(st, hero) * 0.02 + callers * 0.06);
+      const add = shove ? Math.min(toCall, STACK - st.contrib[hero]) : STACK - st.contrib[hero], fin = shove ? pot + add : pot + (STACK - st.contrib[o]) + add;
+      const J = brCall(V, fin - add, add, m * fin);
+      if (shove) c = maxRange(c, J); else { r = J; rl = "5-bet all-in"; size = STACK; c = ZERO; }
+      ex.push(who(o) + " 4-bets " + pct(q4.b4) + " of the time after being 3-bet, so the bot gets all-in with more hands against it.");
     }
     ctx = "Facing a 4-bet with " + bb(STACK) + " stacks you are playing for stacks. Continue only with hands happy to get all the chips in.";
   }
@@ -1131,7 +1162,7 @@ function decide(c) {
   if (betBetter && recR.v < evCheck) { recR = bestB; recB = bestB.b; }
   const sizeTxt = b => (b >= behind - 0.01 ? "all-in (" + bb(b) + ")" : bb(b) + ", about " + pct(b / pot) + " pot,");
   const purpose = desc.cat === 0 && desc.draws.length ? "as a semi-bluff" : recR.ec >= 0.5 ? "for value" : E < 0.42 ? (desc.draws.length ? "as a semi-bluff" : "as a bluff") : desc.made < 1 ? "to deny equity" : "for thin value and protection";
-  const close = !lead && !multiTight && !oopCaution && !giveUp && (Math.abs(bestB.v - evCheckAdj) / pot <= 0.035 || (betBetter && s === 2 && purpose === "as a bluff"));
+  const close = !lead && !multiTight && !oopCaution && !giveUp && !(noBluff && !betBetter) && (Math.abs(bestB.v - evCheckAdj) / pot <= 0.035 || (betBetter && s === 2 && purpose === "as a bluff"));
   D.bestLabel = lead ? "Check" : betBetter ? "Bet " + sizeTxt(recB) + " " + purpose + (close ? ". Checking is close" : "") : "Check" + (close ? ". A bet of " + bb(recB) + " is close" : "");
   if (Math.abs(fAdj) >= 0.05 && c.exFold) D.ex.push(c.exFold + (fAdj > 0 ? ", so betting gains: the bot bluffs and bets more often here." : ", so bluffs lose money: the bot only bets hands that want a call."));
   D.rec = lead || !betBetter ? { type: "check" } : { type: "bet", amt: Math.round(recB * 10) / 10 };
@@ -1866,7 +1897,7 @@ function applySolver(d, sv, res) {
 }
 /* ---------- sessions: named seats, player memory, exploits, showdowns, scoreboard ---------- */
 const SES = { roster: {}, s: null, setup: null, view: null, sd: {}, win: [], move: null, hist: [], undo: null, hopen: null, bk: null, rs: null };
-const newCounters = () => ({ h: 0, vp: 0, pf: 0, lp: 0, op3: 0, b3: 0, f3o: 0, f3f: 0, fo: 0, fof: 0, sf: 0, cbo: 0, cb: 0, fb: 0, fbf: 0, fbc: 0, fbr: 0, bets: 0, calls: 0, chk: 0, xr: 0, sd: 0, sdw: 0, rbv: 0, rbb: 0, openS: 0, openN: 0, betS: 0, betN: 0 });
+const newCounters = () => ({ h: 0, vp: 0, pf: 0, lp: 0, op3: 0, b3: 0, f3o: 0, f3f: 0, fo: 0, fof: 0, sf: 0, cbo: 0, cb: 0, fb: 0, fbf: 0, fbc: 0, fbr: 0, bets: 0, calls: 0, chk: 0, xr: 0, sd: 0, sdw: 0, rbv: 0, rbb: 0, b4: 0, b4o: 0, openS: 0, openN: 0, betS: 0, betN: 0 });
 function rosterAdd(name) { const id = "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); SES.roster[id] = { id, name: String(name).trim().slice(0, 14) || "Player", s: newCounters(), shown: [], ts: Date.now() }; return id; }
 const pname = id => (id === "bot" ? "Bot" : SES.roster[id] ? SES.roster[id].name : "?");
 const sesOn = () => BOT.on && !!SES.s;
@@ -1884,11 +1915,11 @@ function sesNewHand() {
 function pstats(p) {
   const s = p.s, r = (a, b) => (b > 0 ? a / b : null);
   return { h: s.h, vpip: r(s.vp, s.h), pfr: r(s.pf, s.h), limp: r(s.lp, s.h), b3: r(s.b3, s.op3), f3: r(s.f3f, s.f3o), fo: r(s.fof, s.fo), cbet: r(s.cb, s.cbo), ftb: r(s.fbf, s.fb),
-    af: s.calls > 0 ? s.bets / s.calls : s.bets > 0 ? 9 : null, wtsd: r(s.sd, s.sf), wsd: r(s.sdw, s.sd), open: s.openN ? s.openS / s.openN : null, bet: s.betN ? s.betS / s.betN : null, rb: s.rbv + s.rbb > 0 ? s.rbb / (s.rbv + s.rbb) : null };
+    af: s.calls > 0 ? s.bets / s.calls : s.bets > 0 ? 9 : null, wtsd: r(s.sd, s.sf), wsd: r(s.sdw, s.sd), open: s.openN ? s.openS / s.openN : null, bet: s.betN ? s.betS / s.betN : null, rb: s.rbv + s.rbb > 0 ? s.rbb / (s.rbv + s.rbb) : null, b4: s.b4o ? (s.b4 || 0) / s.b4o : null };
 }
 function engineProfile(p) {
   const s = p.s, t = pstats(p), c = x => Math.round(Math.min(1, x) * 10) / 10, v = (x, d) => Math.round((x == null ? d : x) * 100) / 100;
-  return { vp: v(t.vpip, 0.27), cv: c(s.h / 30), pfr: v(t.pfr, 0.18), ftb: v(t.ftb, 0.45), cf: c(s.fb / 12), nfb: s.fb, ag: v(t.af, 1.5), ca: c((s.bets + s.calls) / 15), nag: s.bets + s.calls, fo: v(t.fo, 0.6), cfo: c(s.fo / 15), b3: v(t.b3, 0.07), cb3: c(s.op3 / 15), rb: t.rb == null ? null : v(t.rb, 0.3), crb: c((s.rbv + s.rbb) / 6) };
+  return { vp: v(t.vpip, 0.27), cv: c(s.h / 30), pfr: v(t.pfr, 0.18), ftb: v(t.ftb, 0.45), cf: c(s.fb / 12), nfb: s.fb, ag: v(t.af, 1.5), ca: c((s.bets + s.calls) / 15), nag: s.bets + s.calls, fo: v(t.fo, 0.6), cfo: c(s.fo / 15), b3: v(t.b3, 0.07), cb3: c(s.op3 / 15), rb: t.rb == null ? null : v(t.rb, 0.3), crb: c((s.rbv + s.rbb) / 6), b4: v(t.b4, 0.1), cb4: c((s.b4o || 0) / 10) };
 }
 function tagsOf(p) {
   const s = p.s, t = pstats(p), o = []; if (s.h < 8) return [["New · " + s.h + " hands", "n"]];
@@ -1911,7 +1942,8 @@ function exploitsFor(p) {   // what the bot is currently doing differently again
   if (q.cv >= 0.4 && q.pfr <= 0.09) o.push("Continues tighter against their raises (raises " + P(q.pfr) + " of hands).");
   if (q.cv >= 0.4 && q.pfr >= 0.3) o.push("Defends wider against their raises (raises " + P(q.pfr) + " of hands).");
   if (q.cb3 >= 0.5 && q.b3 <= 0.035) o.push("Folds more to their 3-bets.");
-  if (q.cb3 >= 0.5 && q.b3 >= 0.15) o.push("Continues wider against their 3-bets.");
+  if (q.cb3 >= 0.5 && q.b3 >= 0.15) o.push("Continues wider against their 3-bets, and gets all-in with more hands when they 3-bet someone else's raise.");
+  if (q.cb4 >= 0.5 && q.b4 >= 0.15) o.push("Gets all-in with more hands against their 4-bets (they 4-bet " + P(q.b4) + " of the time after being 3-bet).");
   if (q.cfo >= 0.5 && q.fo >= 0.7) o.push("Opens wider when they are in the blinds (folds to " + P(q.fo) + " of opens).");
   if (q.crb >= 0.5 && q.rb != null && q.rb >= 0.45) o.push("Calls their river bets lighter (bluffed " + P(q.rb) + " of the river bets shown down).");
   if (q.crb >= 0.5 && q.rb != null && q.rb <= 0.15) o.push("Folds more to their river bets (they have shown a strong hand almost every time).");
@@ -1949,7 +1981,7 @@ function sesCollect(A, info) {
     if (pl) {
       const s = pl.s;
       if (nR === 1 && e.seat !== r1 && !f.raised && !f.fo) { s.fo++; f.fo = 1; if (e.type === "fold") s.fof++; s.op3++; if (e.type === "raise") s.b3++; }
-      if (nR === 2 && f.r1 && !f.f3) { s.f3o++; f.f3 = 1; if (e.type === "fold") s.f3f++; }
+      if (nR === 2 && f.r1 && !f.f3) { s.f3o++; f.f3 = 1; if (e.type === "fold") s.f3f++; s.b4o = (s.b4o || 0) + 1; if (e.type === "raise") s.b4 = (s.b4 || 0) + 1; }
       if ((e.type === "limp" || e.type === "call" || e.type === "raise") && !f.vp) { s.vp++; f.vp = 1; }
       if (e.type === "limp" && !f.lp) { s.lp++; f.lp = 1; }
       if (e.type === "raise") { if (!f.pf) { s.pf++; f.pf = 1; } if (nR === 0) { s.openS += e.amt / (A.pre.unit || 1); s.openN++; } }
@@ -2061,7 +2093,7 @@ function playerView(id) {
   const p = SES.roster[id]; if (!p) return "";
   const t = pstats(p), s0 = p.s, f = (x, n) => (x == null ? "–" : PE.pct(x)) + (n != null ? '<small> of ' + n + "</small>" : "");
   let s = '<div class="sizing"><div class="row" style="justify-content:space-between"><b style="font:800 26px/1 var(--font-display);letter-spacing:.04em;text-transform:uppercase">' + esc(p.name) + '</b><button class="chip ghost" data-a="sv" data-v="score">Back</button></div><div class="tags">' + tagChips(p) + "</div>";
-  const cells = [["Hands seen", String(s0.h)], ["Plays a hand", f(t.vpip, s0.h)], ["Raises preflop", f(t.pfr, s0.h)], ["Limps", f(t.limp, s0.h)], ["3-bets", f(t.b3, s0.op3)], ["Folds to a raise", f(t.fo, s0.fo)], ["Folds to a 3-bet", f(t.f3, s0.f3o)], ["Bets flop as raiser", f(t.cbet, s0.cbo)], ["Folds to a bet", f(t.ftb, s0.fb)], ["Bets : calls", t.af == null ? "–" : (t.af >= 9 ? "all bets" : t.af.toFixed(1) + " : 1")], ["Goes to showdown", f(t.wtsd, s0.sf)], ["Wins at showdown", f(t.wsd, s0.sd)], ["Usual open", t.open == null ? "–" : PE.bb(t.open)], ["Usual bet", t.bet == null ? "–" : PE.pct(t.bet) + " pot"], ["Check-raises", String(s0.xr)], ["River bets shown", s0.rbv + s0.rbb ? s0.rbv + " value, " + s0.rbb + " bluff" : "–"]];
+  const cells = [["Hands seen", String(s0.h)], ["Plays a hand", f(t.vpip, s0.h)], ["Raises preflop", f(t.pfr, s0.h)], ["Limps", f(t.limp, s0.h)], ["3-bets", f(t.b3, s0.op3)], ["Folds to a raise", f(t.fo, s0.fo)], ["Folds to a 3-bet", f(t.f3, s0.f3o)], ["4-bets after a 3-bet", f(t.b4, s0.b4o || 0)], ["Bets flop as raiser", f(t.cbet, s0.cbo)], ["Folds to a bet", f(t.ftb, s0.fb)], ["Bets : calls", t.af == null ? "–" : (t.af >= 9 ? "all bets" : t.af.toFixed(1) + " : 1")], ["Goes to showdown", f(t.wtsd, s0.sf)], ["Wins at showdown", f(t.wsd, s0.sd)], ["Usual open", t.open == null ? "–" : PE.bb(t.open)], ["Usual bet", t.bet == null ? "–" : PE.pct(t.bet) + " pot"], ["Check-raises", String(s0.xr)], ["River bets shown", s0.rbv + s0.rbb ? s0.rbv + " value, " + s0.rbb + " bluff" : "–"]];
   s += '<dl class="mx st">' + cells.map(c => "<div><dt>" + c[0] + "</dt><dd>" + c[1] + "</dd></div>").join("") + "</dl>";
   const ex = exploitsFor(p);
   s += '<p class="lbl" style="margin:4px 0 0">How the bot adjusts against ' + esc(p.name) + "</p>" + (ex.length ? '<ul class="exl">' + ex.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>" : '<p class="note">Nothing yet. Exploits switch on gradually as the sample grows: around 10 hands for ranges, 4 or more bets faced for bluffing, and 6 or more betting actions for how much to trust their bets.</p>');
