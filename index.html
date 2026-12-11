@@ -282,6 +282,9 @@ textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:v
 .svq{margin:0;font:600 12.5px/1.2 var(--font-mono);color:var(--muted)}
 .svbox .note{font-size:13.5px}
 .svbox .chip{min-height:44px}
+.svstrip{margin:0 0 10px}
+.svsays{margin:0;font:500 14px/1.35 var(--font-body);color:var(--ink)}
+.svsays b{color:var(--gold2)}
 
 /* camera card reading (bot mode) */
 html.camopen,html.camopen body{overflow:hidden}
@@ -1271,7 +1274,7 @@ function analyzePost(hand, P) {
       if ((a.type === "call" || a.type === "fold" || a.type === "raise") && toCall <= 0) break;
       let amt = a.amt; if (a.type === "bet" || a.type === "raise") { amt = Math.min(amt, stack); if (!(amt > bet)) break; }
       const entry = { who: n, me: n === hs, type: a.type, amt, toCall, pot: potNow, d: null };
-      if (n === hs) { entry.d = decide(ctx()); out.decisions.push(entry.d); if (s === 2 && out.solver) { entry.d.solverIdx = heroN++; entry.d.ctxPot = potNow; } if (s === 1 && out.turnSolver) { entry.d.turnIdx = heroN++; entry.d.turnLen = out.turnSolver.path.length; } if (s === 0 && out.flopSolver) { entry.d.flopIdx = heroN++; entry.d.flopLen = out.flopSolver.path.length; } }
+      if (n === hs) { entry.d = decide(ctx()); out.decisions.push(entry.d); if (s === 2 && out.solver) { entry.d.solverIdx = heroN++; entry.d.ctxPot = potNow; entry.d.riverLen = out.solver.path.length; } if (s === 1 && out.turnSolver) { entry.d.turnIdx = heroN++; entry.d.turnLen = out.turnSolver.path.length; } if (s === 0 && out.flopSolver) { entry.d.flopIdx = heroN++; entry.d.flopLen = out.flopSolver.path.length; } }
       if (s === 2 && out.solver) out.solver.path.push({ type: a.type, amt });
       if (s === 1 && out.turnSolver) out.turnSolver.path.push({ type: a.type, amt });
       if (s === 0 && out.flopSolver) out.flopSolver.path.push({ type: a.type, amt });
@@ -1289,7 +1292,7 @@ function analyzePost(hand, P) {
     const n = nextP();
     if (n) {
       S.next = { who: n, me: n === hs, toCall: bet - contrib[n], pot: S.potNow, mine: contrib[n], theirs: bet, stack, behind: stack - contrib[n], d: null };
-      if (n === hs) { S.next.d = decide(ctx()); out.decisions.push(S.next.d); if (s === 2 && out.solver) { S.next.d.solverIdx = heroN++; S.next.d.pending = true; } if (s === 1 && out.turnSolver) { S.next.d.turnIdx = heroN++; S.next.d.turnLen = out.turnSolver.path.length; } if (s === 0 && out.flopSolver) { S.next.d.flopIdx = heroN++; S.next.d.flopLen = out.flopSolver.path.length; } }
+      if (n === hs) { S.next.d = decide(ctx()); out.decisions.push(S.next.d); if (s === 2 && out.solver) { S.next.d.solverIdx = heroN++; S.next.d.pending = true; S.next.d.riverLen = out.solver.path.length; } if (s === 1 && out.turnSolver) { S.next.d.turnIdx = heroN++; S.next.d.turnLen = out.turnSolver.path.length; } if (s === 0 && out.flopSolver) { S.next.d.flopIdx = heroN++; S.next.d.flopLen = out.flopSolver.path.length; } }
       out.status = "action"; out.alive = alive.slice(); return out;
     }
     S.done = true; pot += sum(); stack -= bet; init = lastAgg; key.push(JSON.stringify(acts.slice(0, used)));
@@ -1341,7 +1344,13 @@ function buildRiverTree(P0, S, path) {
   }
   const root = node(0, [0, 0], 0, false, 0); root.count = count; return root;
 }
-function solveRiver(spot, iters) {
+/* every hero decision in a solved street tree, with the actions that lead to it, so one solve answers every line on the street */
+function heroNodes(root, heroIdx, rowOf) {
+  const out = [], path = [];
+  const walk = N => { if (!N || N.term || N.chance || path.length > 8) return; if (N.p === heroIdx) { const acts = rowOf(N); if (acts) out.push({ path: path.slice(), acts }); } N.acts.forEach((x, k) => { path.push(x.amt === undefined ? { type: x.type } : { type: x.type, amt: x.amt }); walk(N.kids[k]); path.pop(); }); };
+  walk(root); return out;
+}
+function solveRiver(spot, iters, tick) {
   const t0 = Date.now(), heroIdx = spot.heroFirst ? 0 : 1, P0 = spot.pot, S = spot.stack;
   const hands = []; hands[heroIdx] = solverHands(spot.H, spot.board, spot.hero); hands[1 - heroIdx] = solverHands(spot.V, spot.board, null);
   if (hands[0].n < 2 || hands[1].n < 2) return null;
@@ -1392,7 +1401,7 @@ function solveRiver(spot, iters) {
     return u;
   }
   const T = iters || 250;
-  for (let t = 1; t <= T; t++) for (const trav of [0, 1]) cfr(root, trav, hands[1 - trav].w, hands[trav].w, t);
+  for (let t = 1; t <= T; t++) { for (const trav of [0, 1]) cfr(root, trav, hands[1 - trav].w, hands[trav].w, t); if (tick) tick(t / T); }
   // read hero's average strategy at each hero node along the actual line
   const H = hands[heroIdx]; let hi = -1; const a0 = Math.min(spot.hero[0], spot.hero[1]), b0 = Math.max(spot.hero[0], spot.hero[1]);
   for (let i = 0; i < H.n; i++) if (H.c1[i] === a0 && H.c2[i] === b0) hi = i;
@@ -1407,7 +1416,9 @@ function solveRiver(spot, iters) {
     N.acts.forEach((x, q) => { if (x.type === act.type && (x.amt === undefined || Math.abs(x.amt - Math.min(S, act.amt)) < 0.011)) k = q; });
     if (k < 0) break; N = N.kids[k]; pi++;
   }
-  return { list, ms: Date.now() - t0, hands: [hands[0].n, hands[1].n], nodes: root.count, iters: T, _root: root, _hands: hands };
+  const map = hi < 0 ? [] : heroNodes(root, heroIdx, N => { const n = H.n, a = N.acts.length; let tot = 0; for (let k = 0; k < a; k++) tot += N.sum[k * n + hi];
+    return N.acts.map((x, k) => ({ type: x.type, amt: x.amt, allin: x.amt !== undefined && x.amt >= S - 0.01, toCall: N.c[1 - heroIdx] - N.c[heroIdx], pot: P0 + N.c[0] + N.c[1], freq: tot > 0 ? N.sum[k * n + hi] / tot : 1 / a })); });
+  return { list, map, ms: Date.now() - t0, hands: [hands[0].n, hands[1].n], nodes: root.count, iters: T, _root: root, _hands: hands };
 }
 const solveMemo = new Map();
 function solveRiverSpot(spot) {
@@ -1416,6 +1427,8 @@ function solveRiverSpot(spot) {
   return solveMemo.get(k);
 }
 const solveCached = spot => solveMemo.get(spot.key + "|" + JSON.stringify(spot.path));
+function solveStore(spot, r) { const k = spot.key + "|" + JSON.stringify(spot.path); if (!solveMemo.has(k) && solveMemo.size > 30) solveMemo.delete(solveMemo.keys().next().value); solveMemo.set(k, r); }
+function solveAll(key) { const out = []; for (const [k, r] of solveMemo) if (k.startsWith(key + "|")) out.push({ path: JSON.parse(k.slice(key.length + 1)), r }); return out; }
 
 /* ---------- shared by the flop / turn solver: hand selection and betting trees ---------- */
 function prunedHands(R, board, must, cap) {
@@ -1657,7 +1670,11 @@ function deepSolverCreate(spot, opts) {
         N.acts.forEach((x, q) => { if (x.type === act.type && (x.amt === undefined || Math.abs(x.amt - Math.min(S, act.amt)) < 0.011)) k = q; });
         if (k < 0) break; N = N.kids[k]; pi++;
       }
-      return { list, ms: api.ms, iters: api.iter, hands: api.hands, runouts: api.runouts, allRunouts: api.allRunouts, street: api.street };
+      const map = hi < 0 ? [] : heroNodes(root, heroIdx, M => { if (!M.sum) return null; const n = H.n, a = M.acts.length, f = new Float64Array(a); let tot = 0, solo = 0;
+        for (const i of twins) for (let k = 0; k < a; k++) { f[k] += M.sum[k * n + i]; tot += M.sum[k * n + i]; }
+        for (let k = 0; k < a; k++) solo += M.sum[k * n + hi];
+        return M.acts.map((x, k) => ({ type: x.type, amt: x.amt, allin: x.amt !== undefined && x.amt >= S - 0.01, toCall: M.c[1 - heroIdx] - M.c[heroIdx], pot: P0 + M.c[0] + M.c[1], freq: tot > 0 ? f[k] / tot : 1 / a, own: solo > 0 ? M.sum[k * n + hi] / solo : 1 / a })); });
+      return { list, map, ms: api.ms, iters: api.iter, hands: api.hands, runouts: api.runouts, allRunouts: api.allRunouts, street: api.street };
     } };
   return api;
 }
@@ -1670,7 +1687,13 @@ function chart(sc, a, b) {
   if (sc === "vs4bet") return VS4[a] ? { r: null, c: VS4[a], rl: "" } : null;
   return null;
 }
-root.PE = { deepSolverCreate, thinHands, sampleCards, seatsFor, solveRiver, solveRiverSpot, solveCached, solverHands, RANKS, SUITS, POS, BBV, cardStr, classIdx, className, parseRange, rangePct, evaluate, describe, texture, preflop, analyze, chart, RFI, bb, pct };
+function solverLookup(res, path, S) {
+  if (!res || !res.map) return null;
+  const near = (x, a) => { if (x.type !== a.type) return false; if (x.amt === undefined || a.amt === undefined) return x.amt === undefined && a.amt === undefined || x.type === "call" || x.type === "check"; const b = Math.min(S, a.amt); return Math.abs(x.amt - b) < 0.011 || (x.amt < S - 0.01 && b < S - 0.01 && Math.abs(x.amt - b) / Math.max(0.01, b) < 0.15) || (x.amt >= S - 0.01 && b >= S - 0.01); };
+  for (const m of res.map) if (m.path.length === path.length && m.path.every((x, i) => near(x, path[i]))) return { acts: m.acts };
+  return null;
+}
+root.PE = { solveStore, solveAll, solverLookup, deepSolverCreate, thinHands, sampleCards, seatsFor, solveRiver, solveRiverSpot, solveCached, solverHands, RANKS, SUITS, POS, BBV, cardStr, classIdx, className, parseRange, rangePct, evaluate, describe, texture, preflop, analyze, chart, RFI, bb, pct };
 })(typeof window !== "undefined" ? window : globalThis);
 
 </script>
@@ -1785,7 +1808,7 @@ const SOLVE = {
   turn: { fast: { thin: true, dcfr: true, cap: 200, iters: 100, sizes: { turn: [0.66], river: [0.75] } },
     brute: { thin: true, dcfr: true, cap: 800, iters: 200, sizes: { turn: [0.33, 0.75, 1.25], river: [0.5, 1] } } }
 };
-const solved = new Map(), jobs = { fast: null, brute: null }, svStopped = new Set();
+const solved = new Map(), jobs = { fast: null, brute: null, river: null }, svStopped = new Set();
 const svKey = (street, mode, snap, len) => street + "|" + mode + "|" + snap.key + "|" + JSON.stringify(snap.path.slice(0, len));
 function endJob(mode) { const j = jobs[mode]; if (j) { try { if (j.worker) j.worker.terminate(); if (j.url) URL.revokeObjectURL(j.url); } catch (e) { /* ignore */ } } jobs[mode] = null; }
 function leftText(j) { const el = (Date.now() - j.t0) / 1000; if (j.pct < 0.04 || el < 1.5) return ""; const s = el * (1 - j.pct) / j.pct; return s < 1 ? "" : s < 90 ? "about " + Math.max(1, Math.round(s)) + "s left" : "about " + Math.round(s / 60) + " min left"; }
@@ -1793,6 +1816,27 @@ function showJob(mode) {
   const j = jobs[mode]; if (!j) return;
   const p = Math.floor(j.pct * 100), t = document.getElementById("sv-" + mode + "-pct"), b = document.getElementById("sv-" + mode + "-bar"), l = document.getElementById("sv-" + mode + "-left");
   if (t) t.textContent = p + "%"; if (b) { b.style.width = p + "%"; b.parentNode.setAttribute("aria-valuenow", p); } if (l) l.textContent = leftText(j);
+  const st = document.getElementById("svs-" + mode + "-pct"), sb = document.getElementById("svs-" + mode + "-bar"), sl = document.getElementById("svs-" + mode + "-left");
+  if (st) st.textContent = p + "%"; if (sb) { sb.style.width = p + "%"; sb.parentNode.setAttribute("aria-valuenow", p); } if (sl) sl.textContent = leftText(j);
+}
+const samePrefix = (a, b) => a.length <= b.length && JSON.stringify(a) === JSON.stringify(b.slice(0, a.length));
+/* the river solver runs in a worker too, so its progress can show */
+function startRiverJob(sp) {
+  const key = sp.key + "|" + JSON.stringify(sp.path);
+  if (jobs.river && jobs.river.key === key) return;
+  endJob("river");
+  const spot = { key: sp.key, board: sp.board, hero: sp.hero, heroFirst: sp.heroFirst, pot: sp.pot, stack: sp.stack, path: sp.path.slice(), H: sp.H, V: sp.V };
+  const job = (jobs.river = { key, street: "river", snapKey: sp.key, path: spot.path, pct: 0, t0: Date.now() });
+  const finish = r => { if (jobs.river !== job) return; if (r) { delete r._root; delete r._hands; r.secs = (Date.now() - job.t0) / 1000; } PE.solveStore(spot, r || null); endJob("river"); renderSoon(); };
+  const onMain = () => setTimeout(() => { if (jobs.river !== job) return; let r = null; try { r = PE.solveRiver(spot, 400); } catch (e) { r = null; } finish(r); }, 60);
+  try {
+    const src = document.getElementById("engine-src").textContent + "\nself.onmessage=function(e){try{var last=0,r=PE.solveRiver(e.data.spot,400,function(p){var n=Date.now();if(n-last>150){last=n;postMessage({p:p});}});if(r){delete r._root;delete r._hands;}postMessage({done:true,result:r||null});}catch(err){postMessage({done:true,result:null});}};";
+    job.url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+    const w = (job.worker = new Worker(job.url));
+    w.onmessage = ev => { if (jobs.river !== job) return; const m = ev.data; if (m.done) finish(m.result); else { job.pct = m.p; showJob("river"); } };
+    w.onerror = () => { if (jobs.river !== job) return; try { w.terminate(); } catch (e) { /* ignore */ } job.worker = null; onMain(); };
+    w.postMessage({ spot });
+  } catch (e) { onMain(); }
 }
 let renderWait = false;
 function renderSoon() {   // a finished solve must not pull the keyboard away mid-typing
@@ -1805,11 +1849,11 @@ function startJob(street, mode, snap, len) {
   if (jobs[mode] && jobs[mode].key === key) return;
   endJob(mode);
   const spot = { board: snap.board, hero: snap.hero, heroFirst: snap.heroFirst, pot: snap.pot, stack: snap.stack, path: snap.path.slice(0, len), H: snap.H, V: snap.V }, opts = SOLVE[street][mode];
-  const job = (jobs[mode] = { key, street, pct: 0, t0: Date.now() });
+  const job = (jobs[mode] = { key, street, snapKey: snap.key, path: spot.path, pct: 0, t0: Date.now() });
   const finish = (res, msg) => {
     if (jobs[mode] !== job) return;
-    const r = res && res.list && res.list.length ? res : { list: [], failed: msg || "This spot could not be solved." };
-    r.mode = mode; r.secs = (Date.now() - job.t0) / 1000;
+    const r = res && res.list && (res.list.length || (res.map && res.map.length)) ? res : { list: [], failed: msg || "This spot could not be solved." };
+    r.mode = mode; r.secs = (Date.now() - job.t0) / 1000; r.snapKey = snap.key; r.path = spot.path; r.street = street;
     if (solved.size > 80) solved.delete(solved.keys().next().value);
     solved.set(key, r); endJob(mode); renderSoon();
   };
@@ -1828,32 +1872,64 @@ function startJob(street, mode, snap, len) {
     w.postMessage({ spot, opts });
   } catch (e) { onMain(); }
 }
-/* Attach solver state to each flop and turn decision, apply the best finished result, and keep the right jobs running. */
+/* Attach solver state to each flop and turn decision, apply the best finished result, and keep the right jobs running.
+   A street's fast solve starts as soon as its cards are in. One solve covers every later decision on the street whose
+   actions are in its betting tree (bets within 15% of a tree size count as that size); a line off the tree gets its own solve. */
 function solveStreets(A) {
   const P = A.post, live = { fast: null, brute: null }; let want = null;
+  const L = P && P.streets.length ? P.streets[P.streets.length - 1] : null, cur = L && L.next ? ["flop", "turn", "river"][L.s] : null;
   for (const street of ["flop", "turn"]) {
     const snap = P && P[street + "Solver"]; if (!snap) continue;
+    const runs = mode => jobs[mode] && jobs[mode].street === street && jobs[mode].snapKey === snap.key ? jobs[mode] : null;
+    const found = (mode, path) => {
+      const own = solved.get(svKey(street, mode, snap, path.length)); if (own && own.map) { const e = PE.solverLookup(own, path, snap.stack); if (e) return { res: own, e }; }
+      for (const [k, r] of solved) if (k.startsWith(street + "|" + mode + "|") && r.snapKey === snap.key && r.map && samePrefix(r.path, path)) { const e = PE.solverLookup(r, path, snap.stack); if (e) return { res: r, e }; }
+      return null;
+    };
     const ds = P.decisions.filter(d => (street === "flop" ? d.flopIdx : d.turnIdx) != null);
-    ds.forEach(d => { const len = street === "flop" ? d.flopLen : d.turnLen; d.sv = { street, len, idx: street === "flop" ? d.flopIdx : d.turnIdx, keys: { fast: svKey(street, "fast", snap, len), brute: svKey(street, "brute", snap, len) }, fast: "off", brute: "off" }; });
-    ds.forEach((d, q) => {
-      const v = d.sv, got = {};
+    ds.forEach(d => {
+      const len = street === "flop" ? d.flopLen : d.turnLen, path = snap.path.slice(0, len);
+      const v = (d.sv = { street, len, idx: street === "flop" ? d.flopIdx : d.turnIdx, keys: { fast: svKey(street, "fast", snap, len), brute: svKey(street, "brute", snap, len) }, fast: "off", brute: "off" }), got = {};
       for (const mode of ["fast", "brute"]) {
-        const own = solved.get(v.keys[mode]);
-        if (own && own.list.length) got[mode] = { res: own, e: own.list[own.list.length - 1] };
-        else { for (let k = ds.length - 1; k > q && !got[mode]; k--) { const r = solved.get(ds[k].sv.keys[mode]); if (r && r.list[v.idx]) got[mode] = { res: r, e: r.list[v.idx] }; } }   // a later solve on this street also covers this decision
-        v[mode] = got[mode] ? "done" : own && own.failed ? "fail" : jobs[mode] && jobs[mode].key === v.keys[mode] ? "run" : "off";
+        const own = solved.get(v.keys[mode]), j = runs(mode);
+        got[mode] = found(mode, path);
+        v[mode] = got[mode] ? "done" : own && own.failed ? "fail" : j && samePrefix(j.path, path) ? "run" : "off";
         if (own && own.failed) v.msg = own.failed;
-        if (jobs[mode] && jobs[mode].key === v.keys[mode]) live[mode] = true;
+        if (v[mode] === "run" || (j && j.key === v.keys[mode])) live[mode] = true;
       }
       const use = got.brute || got.fast;
       if (use) applySolver(d, use.e, use.res);
-      if (!use && v.fast !== "fail" && !svStopped.has(v.keys.fast)) want = { street, snap, d };
+      if (!use && v.fast === "off" && !svStopped.has(v.keys.fast) && (!cur || cur === street)) want = { street, snap, len, d };   // while a later street is being played, its solver comes first
     });
+    // as soon as the street's cards are in: solve it before anyone acts, so the answer is ready when the bot's turn comes
+    if (street === cur && !want && !ds.some(d => d.sv.fast === "run" || d.sv.fast === "done" && !d.solver)) {
+      const any = [...solved.values()].some(r => r.snapKey === snap.key && r.street === street), len = snap.path.length;
+      if (!any && !runs("fast") && !svStopped.has(svKey(street, "fast", snap, len))) want = { street, snap, len, d: null };
+      if (runs("fast")) live.fast = true;
+    }
   }
-  if (want) { startJob(want.street, "fast", want.snap, want.d.sv.len); live.fast = true; }
+  if (want) { startJob(want.street, "fast", want.snap, want.len); live.fast = true; }
   for (const d of P ? P.decisions : []) if (d.sv && !d.solver && d.sv.fast === "off") d.sv.fast = want && want.d === d ? "run" : svStopped.has(d.sv.keys.fast) ? "off" : "wait";
   if (jobs.fast && !live.fast) endJob("fast");
   if (jobs.brute && !live.brute) endJob("brute");
+}
+/* One strip for the street being played: which solver is working, how far along it is, and what it says. */
+function solverStrip(A) {
+  const bar = (mode, name, p, live) => '<div class="svrow"><span class="svn">' + name + '</span><span class="svbar"' + (live ? ' id="svs-' + mode + '-pb"' : "") + ' role="progressbar" aria-label="' + name + ' progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + p + '"><i' + (live ? ' id="svs-' + mode + '-bar"' : "") + ' style="width:' + p + '%"></i></span><span class="svp"' + (live ? ' id="svs-' + mode + '-pct"' : "") + ">" + (live ? p + "%" : "Done") + "</span></div>" + (live ? '<p class="svleft" id="svs-' + mode + '-left">' + (jobs[mode] ? leftText(jobs[mode]) : "") + "</p>" : "");
+  const box = h => '<div class="svbox svstrip" aria-live="polite">' + h + "</div>", says = d => '<p class="svsays">Solver says: <b>' + esc(d.bestLabel) + "</b></p>";
+  if (!A.post) {
+    const d = A.pre.next && A.pre.next.d; if (!d) return "";
+    return box(bar("pre", "Preflop", 100, false) + says(d) + '<p class="note">Preflop answers are instant: charts checked against solver output, plus exact all-in math.</p>');
+  }
+  const P = A.post, L = P.streets[P.streets.length - 1]; if (!L || !L.next) return "";
+  const st = ["flop", "turn", "river"][L.s], name = st[0].toUpperCase() + st.slice(1), snap = st === "river" ? P.solver : P[st + "Solver"];
+  const d = L.next.d && L.next.who === state.hand.heroPos ? L.next.d : L.next.d || null;
+  if (!snap) return box('<p class="svq">' + name + " solver: off</p>" + '<p class="note">The solver needs a heads-up pot. With ' + P.order.length + " players in, the bot plays its quick model here.</p>");
+  const mode = st === "river" ? "river" : "fast", j = jobs[mode] && jobs[mode].snapKey === snap.key ? jobs[mode] : (st !== "river" && jobs.brute && jobs.brute.snapKey === snap.key ? jobs.brute : null);
+  if (j) return box(bar(j === jobs.brute ? "brute" : mode, name + (j === jobs.brute ? " brute force" : " solver"), Math.floor(j.pct * 100), true) + '<p class="note">Keep entering the hand. The answer shows here when it finishes.</p>');
+  const done = st === "river" ? PE.solveAll(snap.key).some(x => x.r) : [...solved.values()].some(r => r.snapKey === snap.key && r.list && r.list.length >= 0 && !r.failed);
+  if (!done) { const fail = [...solved.values()].find(r => r.snapKey === snap.key && r.failed); return fail ? box('<p class="svq">' + name + " solver could not finish</p><p class=\"note\">" + esc(fail.failed) + " The bot uses its quick model.</p>") : ""; }
+  return box(bar(mode, name + " solver", 100, false) + (d && d.solver ? says(d) : '<p class="note">' + (d ? "This line is off the solved tree, so the bot uses its quick model here." : "Solved. Its answer shows as soon as it is the bot's turn.") + "</p>"));
 }
 function svBox(d, done) {
   const v = d.sv; if (!v) return "";
@@ -2432,10 +2508,14 @@ function reviewTab() {
   const sp = A.post && A.post.solver;
   solveStreets(A);
   if (sp) {
-    const sol = PE.solveCached(sp), key = sp.key + JSON.stringify(sp.path);
-    for (const d of A.post.decisions) if (d.solverIdx != null) { if (sol && sol.list[d.solverIdx]) applySolver(d, sol.list[d.solverIdx]); else if (sol === undefined) d.solving = true; }
-    if (sol === undefined && state.solveKey !== key) { state.solveKey = key; setTimeout(() => { PE.solveRiverSpot(sp); state.solveKey = null; render(); }, 60); }
-  }
+    const all = PE.solveAll(sp.key); let need = !all.length;
+    for (const d of A.post.decisions) if (d.solverIdx != null) {
+      const path = sp.path.slice(0, d.riverLen == null ? sp.path.length : d.riverLen); let e = null;
+      for (const x of all) if (x.r && samePrefix(x.path, path)) { e = PE.solverLookup(x.r, path, sp.stack); if (e) break; }
+      if (e) applySolver(d, e); else if (PE.solveCached(sp) === undefined) { d.solving = true; need = true; }
+    }
+    if (need && PE.solveCached(sp) === undefined && !(jobs.river && jobs.river.snapKey === sp.key && samePrefix(jobs.river.path, sp.path))) startRiverJob(sp);
+  } else if (jobs.river) endJob("river");
   if (BOT.on) {
     let pend = null;
     if (A.pre.next && A.pre.next.d) pend = { d: A.pre.next.d, n: A.pre.next, pre: true, key: "pre" + A.pre.used };
@@ -2455,18 +2535,18 @@ function reviewTab() {
   if (BOT.on) s += sessionBar();
   if (state.example && !BOT.on) s +=
  '<div class="banner"><span><b>Example hand.</b> Tap any card, seat or action to change it, or start your own.</span><button class="btn" data-a="new">New hand</button></div>';
-  s += setupCard() + preCard(A);
+  s += setupCard() + (A.post ? "" : solverStrip(A)) + preCard(A);
   if (A.post) {
     const P = A.post;
     const hi = P.order.indexOf(state.hand.heroPos), nP = P.order.length;
     s += '<p class="ctx" style="margin:0 2px">' + esc(P.kind) + ", " + (nP === 2 ? "heads-up" : nP + "-way") + " against <b>" + P.villains.join(", ") + "</b>. You act <b>" + (hi === nP - 1 ? "last" : hi === 0 ? "first" : "in the middle") + "</b> after the flop." + (nP > 2 ? " Multiway advice is rougher than heads-up, so lean on the equity and pot-odds numbers." : "") + "</p>";
-    P.streets.forEach((S, i) => { s += streetCard(S, P, i === P.streets.length - 1); });
+    P.streets.forEach((S, i) => { if (i === P.streets.length - 1) s += solverStrip(A); s += streetCard(S, P, i === P.streets.length - 1); });
     if (P.endNote) s += '<p class="note" style="margin:0 2px">' + esc(P.endNote) + "</p>";
   }
   if (BOT.on) s += sesEndPanel(A); else s += summary(all);
   if (!BOT.on) s += '<div class="rowbtns"><button class="btn" data-a="save"' + (all.length ? "" : " disabled") + ">Save hand</button>" + (state.example ? "" : '<button class="btn alt" data-a="new">New hand</button>') + "</div>";
   if (state.ui.toast) s += '<p class="note" role="status">' + esc(state.ui.toast) + "</p>";
-  s += '<p class="foot">Built for $0.25/$0.50 with no rake, 6-max, with charts tuned for $25 stacks (50 big blinds). Preflop charts are simplified ranges checked against published solver output from three solvers; limped and oversized pots use rules of thumb. Postflop advice comes from a model: your equity against an estimated range for villain, pot odds, and minimum defense frequency. Heads-up rivers are solved automatically with a real equilibrium solver against those estimated ranges. Heads-up flops and turns get a fast solve in the background, with a brute-force solve on request. Multiway pots are supported but rougher. It is a study aid, not solver output.</p>';
+  s += '<p class="foot">Built for $0.25/$0.50 with no rake, 6-max, with charts tuned for $25 stacks (50 big blinds). Preflop charts are simplified ranges checked against published solver output from three solvers; limped and oversized pots use rules of thumb. Postflop advice comes from a model: your equity against an estimated range for villain, pot odds, and minimum defense frequency. In heads-up pots each street's solver (a real equilibrium solver against those estimated ranges) starts in the background as soon as that street's cards are in, with a progress bar, and a brute-force flop or turn solve runs on request. Multiway pots are supported but rougher. It is a study aid, not solver output.</p>';
   return s;
 }
 
