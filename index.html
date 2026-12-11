@@ -293,6 +293,8 @@ html.camopen,html.camopen body{overflow:hidden}
 .cam .cg span{position:absolute;left:50%;bottom:-36px;transform:translateX(-50%);white-space:nowrap;background:rgba(0,0,0,.62);border-radius:999px;padding:4px 12px;font:600 15px var(--font-body)}
 .cam .cg.ok{border:3px solid var(--call)}
 .cam .cg.ok span{background:var(--call);color:#04140d;font-weight:700}
+.cam.peek .cg.peekbox{border-style:solid;border-color:rgba(255,255,255,.55);box-shadow:0 0 0 100vmax rgba(0,0,0,.86)}
+.cam.peek .cg.peekbox span{letter-spacing:4px}
 .camtop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(env(safe-area-inset-top,0px) + 8px) 14px 12px;background:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,0))}
 .camtop b{font:800 23px/1.1 var(--font-display);letter-spacing:.02em;text-transform:uppercase}
 .camx{flex:none;width:48px;height:48px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.45);font-size:20px}
@@ -2181,7 +2183,7 @@ function setupCard() {
   for (let n = 2; n <= 9; n++) s += '<button data-a="players" data-v="' + n + '"' + (np === n ? ' class="sel" aria-pressed="true"' : "") + ">" + n + "</button>";
   s += '</div></div><div' + (sesOn() ? " hidden" : "") + '><p class="lbl">Your seat</p><div class="seg" style="grid-template-columns:repeat(' + (np <= 6 ? np : Math.ceil(np / 2)) + ',1fr)">';
   for (const p of ST) s += '<button data-a="pos" data-v="' + p + '"' + (h.heroPos === p ? ' class="sel" aria-pressed="true"' : "") + ">" + p + "</button>";
-  s += '</div></div><div><p class="lbl">' + (sesOn() ? "Bot's cards" : "Your cards") + '</p><div class="slots">' + slotBtn("h0") + slotBtn("h1") + (both ? '<span class="handname">' + PE.className(PE.classIdx(h.cards[0], h.cards[1])) + "</span>" : "") + "</div>" + scanBtn(["h0", "h1"], sesOn() ? "the bot's cards" : "your cards") + "</div>" + picker("h0");
+  s += '</div></div><div><p class="lbl">' + (sesOn() ? "Bot's cards" : "Your cards") + '</p><div class="slots">' + slotBtn("h0") + slotBtn("h1") + (both ? '<span class="handname">' + PE.className(PE.classIdx(h.cards[0], h.cards[1])) + "</span>" : "") + "</div>" + scanBtn(["h0", "h1"], sesOn() ? "the bot's cards" : "your cards") + peekBtn(["h0", "h1"]) + "</div>" + picker("h0");
   if (np < 4) h.straddle = null;
   if (np >= 4) s += '<div><p class="lbl">Straddle ($1.00)</p><div class="chips">';
   if (np >= 4)
@@ -2653,10 +2655,10 @@ const CardEye = (() => {
   }
   const COLOUR_SUITS = { r: [1, 2], b: [2], g: [3], k: [0, 3] };
 
-  function scores(list, lk, g, ar, allowed, pen) {   // best distance for every label
-    const best = {}, L = learned[lk];
-    for (const t of list) { const d = dist(g, t.g) + 0.12 * Math.abs(Math.log(ar / t.ar)) + (allowed && allowed.indexOf(t.l) < 0 ? pen : 0); if (best[t.l] == null || d < best[t.l]) best[t.l] = d; }
-    for (const k in L) for (const t of L[k]) { const l = +k, d = 0.85 * (dist(g, unpack(t.g)) + 0.12 * Math.abs(Math.log(ar / t.a))) + (allowed && allowed.indexOf(l) < 0 ? pen : 0); if (best[l] == null || d < best[l]) best[l] = d; }
+  function scores(list, lk, g, ar, allowed, pen, aw) {   // best distance for every label
+    const best = {}, L = learned[lk]; aw = aw == null ? 0.12 : aw;
+    for (const t of list) { const d = dist(g, t.g) + aw * Math.abs(Math.log(ar / t.ar)) + (allowed && allowed.indexOf(t.l) < 0 ? pen : 0); if (best[t.l] == null || d < best[t.l]) best[t.l] = d; }
+    for (const k in L) for (const t of L[k]) { const l = +k, d = 0.85 * (dist(g, unpack(t.g)) + aw * Math.abs(Math.log(ar / t.a))) + (allowed && allowed.indexOf(l) < 0 ? pen : 0); if (best[l] == null || d < best[l]) best[l] = d; }
     return best;
   }
   function top(best) { const ks = Object.keys(best).map(Number).sort((a, b) => best[a] - best[b]); return { l: ks[0], d: best[ks[0]], m: ks.length > 1 ? best[ks[1]] - best[ks[0]] : 1 }; }
@@ -2799,6 +2801,102 @@ const CardEye = (() => {
     return cand.map(c => { const mx = (c.x1 - c.x0) * 0.08, my = (c.y1 - c.y0) * 0.08; return { x: Math.max(0, c.x0 - mx), y: Math.max(0, c.y0 - my), w: Math.min(w, c.x1 + mx) - Math.max(0, c.x0 - mx), h: Math.min(h, c.y1 + my) - Math.max(0, c.y0 - my) }; });
   }
 
+  /* ---- reading just a corner index, e.g. when a card's corner is lifted toward the camera ----
+     No whole card is needed: it looks for a rank with its suit beside it in any direction, turns the pair upright,
+     and reads both. It returns every good rank-and-suit pair it sees, so one or two lifted corners can be read at once. */
+  function readIndex(img) {
+    const { width: w, height: h, data: px } = img, N = w * h, S0 = Math.min(w, h);
+    const mn = new Uint8Array(N); for (let i = 0, p = 0; i < N; i++, p += 4) mn[i] = Math.min(px[p], px[p + 1], px[p + 2]);
+    const so = Array.from(mn).sort((a, b) => a - b), p90 = so[Math.floor(N * 0.9)], paperMin = Math.max(28, p90 * 0.38);
+    const r = Math.max(4, Math.round(S0 * 0.07)), I = new Float64Array((w + 1) * (h + 1));
+    for (let y = 0; y < h; y++) { let a = 0; for (let x = 0; x < w; x++) { a += mn[y * w + x]; const o = (y + 1) * (w + 1) + x + 1; I[o] = I[o - w - 1] + a; } }
+    const ink = new Uint8Array(N), loc = new Float32Array(N);
+    for (let y = 0; y < h; y++) {
+      const ya = Math.max(0, y - r), yb = Math.min(h, y + r + 1);
+      for (let x = 0; x < w; x++) {
+        const xa = Math.max(0, x - r), xb = Math.min(w, x + r + 1), i = y * w + x;
+        const m = (I[yb * (w + 1) + xb] - I[ya * (w + 1) + xb] - I[yb * (w + 1) + xa] + I[ya * (w + 1) + xa]) / ((yb - ya) * (xb - xa)); loc[i] = m;
+        if (m < paperMin) continue;
+        if (mn[i] < m * 0.7 && mn[i] < m - 22) ink[i] = 2; else if (mn[i] < m * 0.84 && mn[i] < m - 12) ink[i] = 1;
+      }
+    }
+    const L = label(ink, w, h, true), strong = new Int32Array(L.comps.length + 1);
+    for (let k = 0; k < N; k++) if (ink[k] === 2) strong[L.lab[k]]++;
+    const cs = [];
+    for (const c of L.comps) {
+      const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1, s = Math.max(cw, ch);
+      if (strong[c.id] < 3 || c.n < 10 || s < S0 * 0.045 || s > S0 * 0.5 || c.x0 <= 0 || c.y0 <= 0 || c.x1 >= w - 1 || c.y1 >= h - 1) continue;
+      if (c.n < cw * ch * 0.12) continue;   // thin outlines and frames, not glyphs
+      let sx = 0, sy = 0; for (let y = c.y0; y <= c.y1; y++) for (let x = c.x0; x <= c.x1; x++) if (L.lab[y * w + x] === c.id) { sx += x; sy += y; }
+      c.cx = sx / c.n; c.cy = sy / c.n; c.s = s; cs.push(c);
+    }
+    if (cs.length < 2 || cs.length > 140) return [];
+    // likely pairs first: a suit a little smaller than the rank, about one rank-height away
+    const pairs = [];
+    for (const A of cs) for (const B of cs) {
+      if (A === B) continue;
+      const d = Math.hypot(B.cx - A.cx, B.cy - A.cy) / A.s, k = B.s / A.s;
+      if (d < 0.55 || d > 2.1 || k < 0.35 || k > 1.7) continue;
+      pairs.push({ A, B, g: Math.abs(d - 1.05) + Math.abs(k - 0.75) });
+    }
+    pairs.sort((a, b) => a.g - b.g); pairs.length = Math.min(pairs.length, 24);
+    const base = buildBase(), out = [];
+    const frameBox = (set, cx, cy, rx, ry, ax, ay) => {   // a set of shapes' box, measured along the pair's own directions
+      let u0 = 1e9, v0 = 1e9, u1 = -1e9, v1 = -1e9;
+      for (const c of set) for (let y = c.y0; y <= c.y1; y++) for (let x = c.x0; x <= c.x1; x++) if (L.lab[y * w + x] === c.id) {
+        const dx = x - cx, dy = y - cy, u = dx * rx + dy * ry, v = dx * ax + dy * ay;
+        if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+      }
+      return { u0: u0 - 0.5, v0: v0 - 0.5, u1: u1 + 0.5, v1: v1 + 0.5 };
+    };
+    const gridOf = (set, bx, cx, cy, rx, ry, ax, ay, GW, GH) => {
+      const Q = 4, ids = new Set(set.map(c => c.id));
+      const test = (U, V) => { const u = U / Q, v = V / Q, x = Math.round(cx + u * rx + v * ax), y = Math.round(cy + u * ry + v * ay); return x >= 0 && y >= 0 && x < w && y < h && ids.has(L.lab[y * w + x]); };
+      return toGrid(test, bx.u0 * Q, bx.v0 * Q, (bx.u1 - bx.u0) * Q, (bx.v1 - bx.v0) * Q, GW, GH);
+    };
+    for (const P of pairs) {
+      // a "10" is two shapes side by side with the suit under the middle, so a close twin of the rank shape is tried as well
+      const opts = [[P.A]], dA = Math.hypot(P.B.cx - P.A.cx, P.B.cy - P.A.cy);
+      let twin = null, tb = 1e9;
+      for (const c of cs) {
+        if (c === P.A || c === P.B || c.s < P.A.s * 0.7 || c.s > P.A.s * 1.45) continue;
+        const dd = Math.hypot(c.cx - P.A.cx, c.cy - P.A.cy), dB = Math.hypot(P.B.cx - c.cx, P.B.cy - c.cy);
+        if (dd < P.A.s * 0.25 || dd > P.A.s * 1.15 || Math.abs(dB - dA) > P.A.s * 0.75) continue;
+        if (dd < tb) { tb = dd; twin = c; }
+      }
+      if (twin) opts.push([P.A, twin]);
+      for (const rank of opts) {
+      const n = rank.reduce((a, c) => a + c.n, 0), rcx = rank.reduce((a, c) => a + c.cx * c.n, 0) / n, rcy = rank.reduce((a, c) => a + c.cy * c.n, 0) / n;
+      const dd = Math.hypot(P.B.cx - rcx, P.B.cy - rcy) || 1, ax = (P.B.cx - rcx) / dd, ay = (P.B.cy - rcy) / dd;
+      const rx = ay, ry = -ax;   // "right" when the rank stands above its suit
+      const rb = frameBox(rank, rcx, rcy, rx, ry, ax, ay), sb = frameBox([P.B], rcx, rcy, rx, ry, ax, ay);
+      if (sb.v0 < rb.v1 - (rb.v1 - rb.v0) * 0.25) continue;   // the suit must sit below the rank
+      const rH = rb.v1 - rb.v0, rar = (rb.u1 - rb.u0) / rH, sar = (sb.u1 - sb.u0) / (sb.v1 - sb.v0);
+      if (rar > (rank.length === 2 ? 3.2 : 2.4) || sar < 0.35 || sar > 2.5) continue;
+      const rg = gridOf(rank, rb, rcx, rcy, rx, ry, ax, ay, RW, RH), sg = gridOf([P.B], sb, rcx, rcy, rx, ry, ax, ay, SW, SH);
+      // colour: the ink against the paper right around it
+      const inkC = [0, 0, 0], pap = [0, 0, 0]; let ni = 0, np = 0; const ids = new Set(rank.concat([P.B]).map(c => c.id));
+      const X0 = Math.max(0, Math.floor(Math.min(P.A.x0, P.B.x0) - P.A.s * 0.3)), X1 = Math.min(w - 1, Math.ceil(Math.max(P.A.x1, P.B.x1) + P.A.s * 0.3));
+      const Y0 = Math.max(0, Math.floor(Math.min(P.A.y0, P.B.y0) - P.A.s * 0.3)), Y1 = Math.min(h - 1, Math.ceil(Math.max(P.A.y1, P.B.y1) + P.A.s * 0.3));
+      for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const q = y * w + x, p = q * 4; if (ids.has(L.lab[q])) { if (ink[q] === 2) { inkC[0] += px[p]; inkC[1] += px[p + 1]; inkC[2] += px[p + 2]; ni++; } } else if (!ink[q] && mn[q] > loc[q] * 0.9) { pap[0] += px[p]; pap[1] += px[p + 1]; pap[2] += px[p + 2]; np++; } }
+      const col = ni && np ? inkColour(inkC.map(v => v / ni), pap.map(v => v / np)) : "k";
+      const mR = scores(base.r, "r", rg, rar, null, 0, 0.05), mS = scores(base.s, "s", sg, sar, COLOUR_SUITS[col], 0.09, 0.05);
+      const rw2 = []; for (let y = 0; y < SH; y++) { let n = 0; for (let x = 0; x < SW; x++) n += sg[y * SW + x]; rw2.push(n); }
+      const mxw = Math.max(...rw2) || 1, f = (rw2[3] + rw2[4] - rw2[1] - rw2[2]) / 2 / mxw;
+      if (mS[0] != null) mS[0] += 1.5 * Math.max(0, 0.17 - f); if (mS[3] != null) mS[3] += 1.5 * Math.max(0, f - 0.17);
+      const R = top(mR), S = top(mS);
+      if (R.d > 0.3 || S.d > 0.3) continue;
+      if ((R.l === 8) !== (rank.length === 2)) continue;   // a 10 shows two shapes, every other rank one
+      out.push({ rank: R.l, suit: S.l, card: R.l * 4 + S.l, dR: R.d, mR: R.m, dS: S.d, mS: S.m, col, score: R.d + S.d, ids: [...ids], sure: R.d < 0.2 && R.m > 0.04 && S.d < 0.2 && S.m > 0.04, glyph: { rg: pack(rg), rar, sg: pack(sg), sar } });
+      }
+    }
+    // keep the best reading of each place: no shape may be used twice
+    out.sort((a, b) => a.score - b.score);
+    const used = new Set(), keep = [];
+    for (const o of out) { if (o.ids.some(i => used.has(i)) || keep.some(k => k.card === o.card)) continue; o.ids.forEach(i => used.add(i)); keep.push(o); if (keep.length === 3) break; }
+    return keep;
+  }
+
   /* ---- learning your deck: confirmed cards become extra shapes to match against ---- */
   function learn(gl, card) {
     if (!gl || card == null) return;
@@ -2808,20 +2906,26 @@ const CardEye = (() => {
   }
   function forget() { learned = { r: {}, s: {} }; try { localStorage.removeItem(LKEY); } catch (e) { /* ignore */ } }
   const learnedCount = () => Object.values(learned.r).reduce((a, l) => a + l.length, 0);
-  return { readCard, findCards, learn, forget, learnedCount, warm: buildBase };
+  return { readCard, readIndex, findCards, learn, forget, learnedCount, warm: buildBase };
 })();
 
 /* ---------- camera: read real cards in bot mode ----------
    The phone's camera looks at the cards you lay on the table, CardEye reads each one on the phone, and you check the result
    before anything is filled in. Nothing from the camera is saved or sent anywhere. */
 const CAMICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
-const CAM = { el: null, video: null, stream: null, slots: [], where: "", stage: "live", hist: [], reads: [], sel: 0, rank: null, msg: "", busy: false, timer: 0, work: null };
+const CAM = { el: null, video: null, stream: null, slots: [], where: "", stage: "live", hist: [], reads: [], sel: 0, rank: null, msg: "", busy: false, timer: 0, work: null, mode: "scan", light: false };
 function scanBtn(group, where) {   // shown in bot mode next to any cards still to fill in
   if (!BOT.on) return "";
   const empty = group.filter(s => getCard(s) == null); if (!empty.length) return "";
   return '<button class="chip scan" data-a="scan" data-v="' + esc(empty.join(",")) + '" data-w="' + esc(where) + '">' + CAMICON + "<span>Scan " + (empty.length === 1 ? "the card" : empty.length + " cards") + " with the camera</span></button>";
 }
+function peekBtn(group) {   // the bot's own hand in a bot session: read it from lifted corners so nobody else at the table sees it
+  if (!sesOn()) return "";
+  const empty = group.filter(s => getCard(s) == null); if (!empty.length) return "";
+  return '<button class="chip scan" data-a="peek" data-v="' + esc(empty.join(",")) + '">' + CAMICON + "<span>Peek at the bot's cards</span></button>";
+}
 function camLayout() {   // where the card outlines sit on screen
+  if (CAM.mode === "peek") { const vw = window.innerWidth, vh = window.innerHeight, sz = Math.min(vw * 0.82, (vh - 300) * 0.95, 380); return [{ x: (vw - sz) / 2, y: 86 + Math.max(0, (vh - 300 - sz) / 2), w: sz, h: sz, gap: 0 }]; }
   const n = CAM.slots.length, vw = window.innerWidth, vh = window.innerHeight, top = 86, bottom = 210, gap = 14;
   const availW = vw * 0.9, availH = Math.max(160, vh - top - bottom);
   const w = Math.min((availW - (n - 1) * gap) / n, availH * 0.714, 210), h = w / 0.714, x0 = (vw - (n * w + (n - 1) * gap)) / 2, y0 = top + (availH - h) / 2;
@@ -2833,13 +2937,18 @@ function camDraw() {
   const C = CAM; if (!C.el) return;
   const boxes = camLayout(), n = C.slots.length;
   let g = "";
-  if (C.stage === "live") boxes.forEach((b, i) => {
+  if (C.stage === "live" && C.mode === "peek") { const b = boxes[0], got = peekLocks().length; g += '<div class="cg peekbox' + (got ? " ok" : "") + '" style="left:' + b.x + "px;top:" + b.y + "px;width:" + b.w + "px;height:" + b.h + 'px"><span>' + C.slots.map((_, i) => i < got ? "●" : "○").join(" ") + "</span></div>"; }
+  else if (C.stage === "live") boxes.forEach((b, i) => {
     const lk = camLock(i);
     g += '<div class="cg' + (lk ? " ok" : "") + '" style="left:' + b.x + "px;top:" + b.y + "px;width:" + b.w + "px;height:" + b.h + 'px"><span>' + (lk ? camName(lk.card) : n > 1 ? "Card " + (i + 1) : "Card") + "</span></div>";
   });
   C.el.querySelector(".cgs").innerHTML = g;
   let p = "";
-  if (C.stage === "live") {
+  if (C.stage === "live" && C.mode === "peek") {
+    const got = peekLocks().length;
+    p = '<p class="camh">' + (C.msg ? esc(C.msg) : got ? "Got " + (got === 1 ? "one" : got) + ". " + (got < n ? "Now lift the other card's corner." : "") : "Hold the phone a few inches above the bot's cards. Lift the corner of one or both cards so the number and suit face the box.") + '</p><p class="camh small">It reads the small corner, so the cards can stay low and covered. Pictures stay on this phone and are never saved.</p>';
+    p += '<div class="rowbtns"><button class="btn" data-c="now">Read now</button>' + (C.torch ? '<button class="btn alt" data-c="light">' + (C.light ? "Light off" : "Light on") + "</button>" : '<button class="btn alt" data-c="photo">Take a photo instead</button>') + "</div>";
+  } else if (C.stage === "live") {
     const got = C.slots.map((_, i) => camLock(i)).filter(Boolean).length;
     p = '<p class="camh">' + (C.msg ? esc(C.msg) : got ? "Read " + got + " of " + n + ". Hold still for the rest." : "Lay " + (n === 1 ? "the card face up in the box" : "the " + n + " cards face up, one in each box, with a little space between them") + ". Hold the phone flat about a foot above.") + '</p><p class="camh small">Pictures stay on this phone and are never saved.</p>';
     p += '<div class="rowbtns"><button class="btn" data-c="now">Read now</button><button class="btn alt" data-c="photo">Take a photo instead</button></div>';
@@ -2863,7 +2972,8 @@ function camDraw() {
     p = '<p class="camh">' + esc(C.msg) + '</p><div class="rowbtns"><button class="btn" data-c="photo">Take a photo instead</button><button class="btn alt" data-c="close">Pick them by hand</button></div>';
   }
   const panel = C.el.querySelector(".campanel"); panel.innerHTML = p; panel.className = "campanel" + (C.stage === "check" ? " sheet" : "");
-  C.el.querySelector(".camtitle").textContent = (C.stage === "check" ? "Check " : "Scan ") + C.where;
+  C.el.querySelector(".camtitle").textContent = (C.stage === "check" ? "Check " : C.mode === "peek" ? "Peek at " : "Scan ") + C.where;
+  C.el.classList.toggle("peek", C.mode === "peek");
 }
 function camUsed() { const u = usedCards(); for (const s of CAM.slots) { const c = getCard(s); if (c != null) u.delete(c); } return u; }
 function camLock(i) {   // a card counts as read once the same answer comes back in most of the last few frames
@@ -2874,9 +2984,20 @@ function camLock(i) {   // a card counts as read once the same answer comes back
   const k = cnt[best.card], sure = h.some(r => r && r.card === best.card && r.sure);
   return (k >= 3 && sure) || k >= 4 ? Object.assign({}, best, { sure: sure || k >= 4 }) : null;
 }
+function peekLocks() {   // cards seen again and again in the last few frames; one or two corners can be in view at once
+  const cnt = {}, best = {}, sure = {};
+  for (const f of CAM.hist) for (const r of f || []) { cnt[r.card] = (cnt[r.card] || 0) + 1; if (r.sure) sure[r.card] = 1; if (!best[r.card] || r.score < best[r.card].score) best[r.card] = r; }
+  const u = camUsed();
+  return Object.keys(cnt).map(Number).filter(c => !u.has(c) && ((cnt[c] >= 3 && sure[c]) || cnt[c] >= 4)).sort((a, b) => cnt[b] - cnt[a]).slice(0, CAM.slots.length).map(c => Object.assign({}, best[c], { sure: !!sure[c] || cnt[c] >= 5 }));
+}
+function peekGuess() {   // for "Read now": the most often seen cards, even if not settled yet
+  const cnt = {}, best = {};
+  for (const f of CAM.hist) for (const r of f || []) { cnt[r.card] = (cnt[r.card] || 0) + 1; if (!best[r.card] || r.score < best[r.card].score) best[r.card] = r; }
+  return Object.keys(cnt).map(Number).sort((a, b) => cnt[b] - cnt[a]).slice(0, CAM.slots.length).map(c => Object.assign({}, best[c], { sure: false }));
+}
 function camGuess(i) { const lk = camLock(i); if (lk) return lk; const h = (CAM.hist[i] || []).filter(r => r && r.card != null); return h.length ? h[h.length - 1] : null; }
-function camCrop(src, sw, sh, x, y, w, h) {   // copy one part of the picture at a size the reader likes
-  const k = Math.min(1, 460 / h), cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+function camCrop(src, sw, sh, x, y, w, h, max) {   // copy one part of the picture at a size the reader likes
+  const k = Math.min(1, (max || 460) / h), cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
   const cv = CAM.work || (CAM.work = document.createElement("canvas")); cv.width = cw; cv.height = ch;
   const ctx = cv.getContext("2d", { willReadFrequently: true });
   x = Math.max(0, x); y = Math.max(0, y); w = Math.min(sw - x, w); h = Math.min(sh - y, h); if (w < 20 || h < 20) return null;
@@ -2888,6 +3009,14 @@ function camTick() {
   const v = C.video, VW = v.videoWidth, VH = v.videoHeight;
   if (v.readyState >= 2 && VW && VH) {
     const R = v.getBoundingClientRect(), sc = Math.max(R.width / VW, R.height / VH), ox = (R.width - VW * sc) / 2, oy = (R.height - VH * sc) / 2;
+    if (C.mode === "peek") {
+      const b = camLayout()[0], img = camCrop(v, VW, VH, (b.x - R.left - ox) / sc, (b.y - R.top - oy) / sc, b.w / sc, b.h / sc, 360);
+      let r = []; try { r = img ? CardEye.readIndex(img) : []; } catch (e) { r = []; }
+      C.hist.push(r); if (C.hist.length > 8) C.hist.shift();
+      const locks = peekLocks();
+      if (locks.length === C.slots.length) { camCheck(locks); return; }
+      camDraw(); C.timer = setTimeout(camTick, 60); return;
+    }
     camLayout().forEach((b, i) => {
       const mx = Math.min(b.gap / 2 + 2, b.w * 0.08), my = b.h * 0.1;
       const img = camCrop(v, VW, VH, (b.x - mx - R.left - ox) / sc, (b.y - my - R.top - oy) / sc, (b.w + 2 * mx) / sc, (b.h + 2 * my) / sc);
@@ -2915,6 +3044,12 @@ async function camStart() {
     const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
     if (!C.el) { s.getTracks().forEach(t => t.stop()); return; }
     C.stream = s; C.video.srcObject = s; await C.video.play().catch(() => {});
+    C.torch = false;
+    try {   // up close the corner reads better a little zoomed in, and a light helps under a lifted card
+      const tr = s.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {};
+      if (C.mode === "peek" && cap.zoom && cap.zoom.max >= 1.5) await tr.applyConstraints({ advanced: [{ zoom: Math.min(2, cap.zoom.max) }] }).catch(() => {});
+      C.torch = C.mode === "peek" && !!cap.torch;
+    } catch (e) { /* not offered on this phone */ }
     C.msg = "Getting ready…"; camDraw();
     setTimeout(() => { try { CardEye.warm(); } catch (e) { /* ignore */ } C.msg = ""; camTick(); }, 30);
   } catch (e) {
@@ -2925,9 +3060,9 @@ async function camStart() {
 }
 function camStop() { const C = CAM; clearTimeout(C.timer); C.timer = 0; if (C.stream) C.stream.getTracks().forEach(t => t.stop()); C.stream = null; if (C.video) C.video.srcObject = null; }
 function camClose() { camStop(); if (CAM.el) CAM.el.remove(); CAM.el = null; CAM.video = null; document.documentElement.classList.remove("camopen"); }
-function camOpen(slots, where) {
+function camOpen(slots, where, mode) {
   if (CAM.el) camClose();
-  CAM.slots = slots; CAM.where = where || "cards"; CAM.reads = []; CAM.sel = 0; CAM.rank = null;
+  CAM.mode = mode || "scan"; CAM.light = false; CAM.torch = false; CAM.slots = slots; CAM.where = where || "cards"; CAM.reads = []; CAM.sel = 0; CAM.rank = null;
   const el = document.createElement("div"); el.className = "cam"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Scan cards with the camera");
   el.innerHTML = '<video playsinline muted autoplay></video><div class="cgs"></div><div class="camtop"><b class="camtitle"></b><button class="camx" data-c="close" aria-label="Close the camera">✕</button></div><div class="campanel"></div><input type="file" accept="image/*" capture="environment" hidden>';
   document.body.appendChild(el); document.documentElement.classList.add("camopen");
@@ -2944,6 +3079,12 @@ function camPhoto(ev) {
     URL.revokeObjectURL(url); if (!C.el) return;
     const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k);
     const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const ctx = cv.getContext("2d", { willReadFrequently: true }); ctx.drawImage(im, 0, 0, w, h);
+    if (C.mode === "peek") {   // a still photo of lifted corners: read the corners straight from it
+      const k2 = Math.min(1, 720 / Math.max(w, h)), w2 = Math.round(w * k2), h2 = Math.round(h * k2), cv2 = document.createElement("canvas"); cv2.width = w2; cv2.height = h2;
+      const x2 = cv2.getContext("2d", { willReadFrequently: true }); x2.drawImage(cv, 0, 0, w2, h2);
+      let rs = []; try { rs = CardEye.readIndex(x2.getImageData(0, 0, w2, h2)); } catch (e) { rs = []; }
+      C.msg = ""; camCheck(C.slots.map((_, i) => rs[i] || null)); return;
+    }
     const boxes = CardEye.findCards(ctx.getImageData(0, 0, w, h), C.slots.length);
     const reads = C.slots.map((_, i) => { const b = boxes[i]; if (!b) return null; const img = camCrop(cv, w, h, b.x, b.y, b.w, b.h); let r = null; try { r = img && CardEye.readCard(img); } catch (e) { r = null; } return r && r.card != null ? r : null; });
     C.msg = ""; camCheck(reads);
@@ -2956,7 +3097,8 @@ function camClick(ev) {
   const C = CAM, a = b.dataset.c, v = b.dataset.v;
   if (a === "close") { camClose(); render(); return; }
   if (a === "photo") { C.el.querySelector("input").click(); return; }
-  if (a === "now") { camCheck(C.slots.map((_, i) => camGuess(i))); return; }
+  if (a === "now") { if (C.mode === "peek") { const g = peekGuess(); camCheck(C.slots.map((_, i) => g[i] || null)); } else camCheck(C.slots.map((_, i) => camGuess(i))); return; }
+  if (a === "light") { C.light = !C.light; try { C.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: C.light }] }).catch(() => {}); } catch (e) { /* ignore */ } }
   if (a === "again") { C.reads = []; camStart(); return; }
   if (a === "forget") { CardEye.forget(); }
   if (a === "sel") { C.sel = C.sel === +v ? -1 : +v; C.rank = null; }
@@ -2971,7 +3113,7 @@ function camClick(ev) {
 }
 document.addEventListener("visibilitychange", () => { if (!CAM.el) return; if (document.hidden) camStop(); else if (CAM.stage === "live") camStart(); });
 window.addEventListener("resize", () => { if (CAM.el) camDraw(); });
-const CAMH = { scan(v, el) { camOpen(String(v).split(",").filter(Boolean), el.dataset.w || "cards"); } };
+const CAMH = { scan(v, el) { camOpen(String(v).split(",").filter(Boolean), el.dataset.w || "cards"); }, peek(v) { camOpen(String(v).split(",").filter(Boolean), "the bot's cards", "peek"); } };
 
 /* ---------- actions ---------- */
 function clearActs(from) { for (let s = from; s < 3; s++) state.hand.streets[s].acts = []; }
