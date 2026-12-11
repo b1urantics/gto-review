@@ -2539,7 +2539,7 @@ const CardEye = (() => {
   const RW = 16, RH = 24, SW = 18, SH = 18, LKEY = "gto-cardeye", KEEP = 6;
   const RANK_TXT = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
   const FONTS = ["Georgia", '"Times New Roman"', "Baskerville", "Didot", "Palatino", '"Helvetica Neue"', "Arial", "Futura", '"Avenir Next Condensed"', '"Courier New"', '"American Typewriter"', "serif", "sans-serif"];
-  let base = null, learned = { r: {}, s: {} };
+  let base = null, learned = { r: {}, s: {} }, NOCUE = false;
   try { const o = JSON.parse(localStorage.getItem(LKEY) || "null"); if (o && o.r && o.s) learned = o; } catch (e) { /* nothing learned yet */ }
 
   /* ---- small image tools ---- */
@@ -2664,6 +2664,51 @@ const CardEye = (() => {
   function top(best) { const ks = Object.keys(best).map(Number).sort((a, b) => best[a] - best[b]); return { l: ks[0], d: best[ks[0]], m: ks.length > 1 ? best[ks[1]] - best[ks[0]] : 1 }; }
   function mix(a, b) { const o = {}; for (const k in a) o[k] = b && b[k] != null ? (a[k] + b[k]) / 2 : a[k]; return o; }
 
+  /* ---- shape checks for the pairs that look most alike: spade or club, and Q or 4 ---- */
+  function bits(test, x0, y0, bw, bh) {   // the shape as a sharp 32x32 picture
+    const G = 32, B = new Uint8Array(G * G);
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+      let s = 0; for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) if (test(Math.floor(x0 + (i + (a + 0.5) / 2) * bw / G), Math.floor(y0 + (j + (b + 0.5) / 2) * bh / G))) s++;
+      B[j * G + i] = s >= 2 ? 1 : 0;
+    }
+    return B;
+  }
+  function suitFeat(B) {   // a club's top lobe narrows into a neck before the side lobes start; a spade's sides only widen
+    const G = 32, L = [], R = [];
+    for (let j = 0; j < G; j++) { let l = -1, r = -1; for (let i = 0; i < G; i++) if (B[j * G + i]) { if (l < 0) l = i; r = i; } L.push(l); R.push(r); }
+    let t = 0; while (t < G && L[t] < 0) t++;
+    let nl = 0, nr = 0, ml = 99, mr = -1;
+    for (let j = t; j < Math.min(G, t + 20); j++) { if (L[j] < 0) continue; ml = Math.min(ml, L[j]); mr = Math.max(mr, R[j]); nl = Math.max(nl, L[j] - ml); nr = Math.max(nr, mr - R[j]); }
+    const w = []; for (let j = 0; j < G; j++) w.push(L[j] < 0 ? 0 : R[j] - L[j] + 1);
+    const top = (w[t + 2] + w[t + 3]) / 2 / Math.max(1, Math.max(...w));   // how wide it is just under the top: a spade comes to a point
+    return { notch: (nl + nr) / 2, top };
+  }
+  function rankFeat(B) {   // a Q is one big ring with a tail; a 4 has a small hole high up, or none, and a thin stem at the bottom
+    const G = 32, out = new Uint8Array(G * G), st = []; const push = q => { if (!out[q] && !B[q]) { out[q] = 1; st.push(q); } };
+    for (let i = 0; i < G; i++) { push(i); push((G - 1) * G + i); push(i * G); push(i * G + G - 1); }
+    while (st.length) { const q = st.pop(), x = q % G, y = (q / G) | 0; if (x > 0) push(q - 1); if (x < G - 1) push(q + 1); if (y > 0) push(q - G); if (y < G - 1) push(q + G); }
+    let hole = 0, hy = 0; for (let q = 0; q < G * G; q++) if (!out[q] && !B[q]) { hole++; hy += (q / G) | 0; }
+    let bot = 0; for (let j = G - 5; j < G; j++) { let l = -1, r = -1; for (let i = 0; i < G; i++) if (B[j * G + i]) { if (l < 0) l = i; r = i; } if (l >= 0) bot = Math.max(bot, r - l + 1); }
+    return { hole: hole / (G * G), hy: hole ? hy / hole / G : 0, bot: bot / G };
+  }
+  function cue(mR, mS, rf, sf, peek) {   // nudge the close calls with those checks
+    if (sf && mS) {   // the shapes come out a little blockier from the table view than from a close-up corner
+      const v = peek ? Math.max(-2, Math.min(2, (sf.top - 0.29) / 0.04)) + (sf.notch >= 1.5 ? 0.5 : 0) : Math.max(-2, Math.min(2, (sf.top - 0.345) / 0.045));   // >0 looks like a club, <0 like a spade
+      if (v > 0 && mS[0] != null) mS[0] += 0.04 * v; if (v < 0 && mS[3] != null) mS[3] -= 0.04 * v;
+    }
+    if (rf && mR && rf.hole > 0.13 && mR[2] != null) mR[2] += 0.1;   // a big ring inside: a Q, not a 4
+  }
+  const RIVAL = c => { const r = c >> 2, s = c & 3, o = []; if (s === 0 || s === 3) o.push(r * 4 + 3 - s); if (r === 10) o.push(2 * 4 + s); if (r === 2) o.push(10 * 4 + s); return o; };
+  function rivalGap(mR, mS, r, s) {   // how far ahead the reading is of its look-alike
+    let g = null;
+    if (mS && (s === 0 || s === 3) && mS[3 - s] != null) g = mS[3 - s] - mS[s];
+    if ((r === 10 || r === 2) && mR[12 - r] != null) { const d = mR[12 - r] - mR[r]; g = g == null ? d : Math.min(g, d); }
+    return g;
+  }
+  function closeCall(best) {   // the runner-up is one of the look-alikes and not far behind
+    return (best.mRival != null && best.mRival < 0.07);
+  }
+
   /* ---- one card ---- */
   function readCard(img, depth) {
     depth = depth || 0;
@@ -2756,14 +2801,16 @@ const CardEye = (() => {
         else if (!roi[j * rw + i]) { pap[0] += px[p]; pap[1] += px[p + 1]; pap[2] += px[p + 2]; np++; }
       }
       const col = ni && np ? inkColour(inkC.map(v => v / ni), pap.map(v => v / np)) : "k";
-      const mR = scores(B.r, "r", rg, rar, null, 0);
-      let mS = null, sg = null, sar = 1;
+      const mR = scores(B.r, "r", rg, rar, null, 0), rf = rankFeat(bits((x, y) => inSet(rank, x, y), bx.x0, bx.y0, bx.x1 - bx.x0 + 1, rH));
+      let mS = null, sg = null, sar = 1, sf = null;
       if (sb) { sg = toGrid((x, y) => inSet(suit, x, y), sb.x0, sb.y0, sb.x1 - sb.x0 + 1, sb.y1 - sb.y0 + 1, SW, SH); sar = (sb.x1 - sb.x0 + 1) / (sb.y1 - sb.y0 + 1); mS = scores(B.s, "s", sg, sar, COLOUR_SUITS[col], 0.09);
         // a spade's top comes to a point and widens steadily; a club's top is a round lobe, so its width levels off early
         const rw2 = []; for (let y = 0; y < SH; y++) { let n = 0; for (let x = 0; x < SW; x++) n += sg[y * SW + x]; rw2.push(n); }
         const mxw = Math.max(...rw2) || 1, f = (rw2[3] + rw2[4] - rw2[1] - rw2[2]) / 2 / mxw;
-        if (mS[0] != null) mS[0] += 1.5 * Math.max(0, 0.17 - f); if (mS[3] != null) mS[3] += 1.5 * Math.max(0, f - 0.17); }
-      res.push({ mR, mS, col, glyph: { rg: pack(rg), rar, sg: sg ? pack(sg) : null, sar } });
+        if (mS[0] != null) mS[0] += 1.5 * Math.max(0, 0.17 - f); if (mS[3] != null) mS[3] += 1.5 * Math.max(0, f - 0.17);
+        sf = suitFeat(bits((x, y) => inSet(suit, x, y), sb.x0, sb.y0, sb.x1 - sb.x0 + 1, sb.y1 - sb.y0 + 1)); }
+      if (!NOCUE) cue(mR, mS, rf, sf);
+      res.push({ mR, mS, col, rf, sf, glyph: { rg: pack(rg), rar, sg: sg ? pack(sg) : null, sar } });
     }
     if (!res.length) return null;
     // both corners show the same card, so their evidence is pooled when both look like clean reads
@@ -2771,9 +2818,10 @@ const CardEye = (() => {
     res.sort((a, b) => (top(a.mR).d + (a.mS ? top(a.mS).d : 1)) - (top(b.mR).d + (b.mS ? top(b.mS).d : 1)));
     const one = res[0], two = res[1] && ok(res[0]) && ok(res[1]) ? res[1] : null;
     const R = top(mix(one.mR, two && two.mR)), S = one.mS ? top(mix(one.mS, two && two.mS)) : two && two.mS ? top(two.mS) : null;
-    const best = { rank: R.l, suit: S ? S.l : null, dR: R.d, mR: R.m, dS: S ? S.d : 1, mS: S ? S.m : 0, col: one.col, glyph: one.glyph };
-    best.sure = best.suit != null && best.dR < 0.22 && best.mR > 0.03 && best.dS < 0.22 && best.mS > 0.03;
+    const best = { rank: R.l, suit: S ? S.l : null, dR: R.d, mR: R.m, dS: S ? S.d : 1, mS: S ? S.m : 0, col: one.col, glyph: one.glyph, rf: one.rf, sf: one.sf };
     best.card = best.suit != null ? best.rank * 4 + best.suit : null;
+    if (best.card != null) best.mRival = rivalGap(mix(one.mR, two && two.mR), one.mS ? mix(one.mS, two && two.mS) : null, best.rank, best.suit);
+    best.sure = best.suit != null && best.dR < 0.22 && best.mR > 0.03 && best.dS < 0.22 && best.mS > 0.03 && !closeCall(best);
     return best;
   }
 
@@ -2881,13 +2929,18 @@ const CardEye = (() => {
       for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const q = y * w + x, p = q * 4; if (ids.has(L.lab[q])) { if (ink[q] === 2) { inkC[0] += px[p]; inkC[1] += px[p + 1]; inkC[2] += px[p + 2]; ni++; } } else if (!ink[q] && mn[q] > loc[q] * 0.9) { pap[0] += px[p]; pap[1] += px[p + 1]; pap[2] += px[p + 2]; np++; } }
       const col = ni && np ? inkColour(inkC.map(v => v / ni), pap.map(v => v / np)) : "k";
       const mR = scores(base.r, "r", rg, rar, null, 0, 0.05), mS = scores(base.s, "s", sg, sar, COLOUR_SUITS[col], 0.09, 0.05);
+      const rids = new Set(rank.map(c => c.id)), sid = P.B.id, Q = 4;
+      const ft = (set, bx) => (U, V) => { const u = U / Q, v = V / Q, x = Math.round(rcx + u * rx + v * ax), y = Math.round(rcy + u * ry + v * ay); return x >= 0 && y >= 0 && x < w && y < h && set(L.lab[y * w + x]); };
+      const rf = rankFeat(bits(ft(l => rids.has(l)), rb.u0 * Q, rb.v0 * Q, (rb.u1 - rb.u0) * Q, (rb.v1 - rb.v0) * Q)), sf = suitFeat(bits(ft(l => l === sid), sb.u0 * Q, sb.v0 * Q, (sb.u1 - sb.u0) * Q, (sb.v1 - sb.v0) * Q));
       const rw2 = []; for (let y = 0; y < SH; y++) { let n = 0; for (let x = 0; x < SW; x++) n += sg[y * SW + x]; rw2.push(n); }
       const mxw = Math.max(...rw2) || 1, f = (rw2[3] + rw2[4] - rw2[1] - rw2[2]) / 2 / mxw;
       if (mS[0] != null) mS[0] += 1.5 * Math.max(0, 0.17 - f); if (mS[3] != null) mS[3] += 1.5 * Math.max(0, f - 0.17);
+      if (!NOCUE) cue(mR, mS, rf, sf, true);
       const R = top(mR), S = top(mS);
       if (R.d > 0.3 || S.d > 0.3) continue;
       if ((R.l === 8) !== (rank.length === 2)) continue;   // a 10 shows two shapes, every other rank one
-      out.push({ rank: R.l, suit: S.l, card: R.l * 4 + S.l, dR: R.d, mR: R.m, dS: S.d, mS: S.m, col, score: R.d + S.d, ids: [...ids], sure: R.d < 0.2 && R.m > 0.04 && S.d < 0.2 && S.m > 0.04, glyph: { rg: pack(rg), rar, sg: pack(sg), sar } });
+      out.push({ rank: R.l, suit: S.l, card: R.l * 4 + S.l, dR: R.d, mR: R.m, dS: S.d, mS: S.m, col, score: R.d + S.d, ids: [...ids], rf, sf, mRival: rivalGap(mR, mS, R.l, S.l), glyph: { rg: pack(rg), rar, sg: pack(sg), sar } });
+      const o = out[out.length - 1]; o.sure = R.d < 0.2 && R.m > 0.04 && S.d < 0.2 && S.m > 0.04 && !closeCall(o);
       }
     }
     // keep the best reading of each place: no shape may be used twice
@@ -2906,14 +2959,14 @@ const CardEye = (() => {
   }
   function forget() { learned = { r: {}, s: {} }; try { localStorage.removeItem(LKEY); } catch (e) { /* ignore */ } }
   const learnedCount = () => Object.values(learned.r).reduce((a, l) => a + l.length, 0);
-  return { readCard, readIndex, findCards, learn, forget, learnedCount, warm: buildBase };
+  return { readCard, readIndex, RIVAL, setCue: v => { NOCUE = !v; }, findCards, learn, forget, learnedCount, warm: buildBase };
 })();
 
 /* ---------- camera: read real cards in bot mode ----------
    The phone's camera looks at the cards you lay on the table, CardEye reads each one on the phone, and you check the result
    before anything is filled in. Nothing from the camera is saved or sent anywhere. */
 const CAMICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
-const CAM = { el: null, video: null, stream: null, slots: [], where: "", stage: "live", hist: [], reads: [], sel: 0, rank: null, msg: "", busy: false, timer: 0, work: null, mode: "scan", light: false };
+const CAM = { locked: [], el: null, video: null, stream: null, slots: [], where: "", stage: "live", hist: [], reads: [], sel: 0, rank: null, msg: "", busy: false, timer: 0, work: null, mode: "scan", light: false };
 function scanBtn(group, where) {   // shown in bot mode next to any cards still to fill in
   if (!BOT.on) return "";
   const empty = group.filter(s => getCard(s) == null); if (!empty.length) return "";
@@ -2937,7 +2990,7 @@ function camDraw() {
   const C = CAM; if (!C.el) return;
   const boxes = camLayout(), n = C.slots.length;
   let g = "";
-  if (C.stage === "live" && C.mode === "peek") { const b = boxes[0], got = peekLocks().length; g += '<div class="cg peekbox' + (got ? " ok" : "") + '" style="left:' + b.x + "px;top:" + b.y + "px;width:" + b.w + "px;height:" + b.h + 'px"><span>' + C.slots.map((_, i) => i < got ? "●" : "○").join(" ") + "</span></div>"; }
+  if (C.stage === "live" && C.mode === "peek") { const b = boxes[0], got = C.locked.length; g += '<div class="cg peekbox' + (got ? " ok" : "") + '" style="left:' + b.x + "px;top:" + b.y + "px;width:" + b.w + "px;height:" + b.h + 'px"><span>' + C.slots.map((_, i) => i < got ? "●" : "○").join(" ") + "</span></div>"; }
   else if (C.stage === "live") boxes.forEach((b, i) => {
     const lk = camLock(i);
     g += '<div class="cg' + (lk ? " ok" : "") + '" style="left:' + b.x + "px;top:" + b.y + "px;width:" + b.w + "px;height:" + b.h + 'px"><span>' + (lk ? camName(lk.card) : n > 1 ? "Card " + (i + 1) : "Card") + "</span></div>";
@@ -2945,7 +2998,7 @@ function camDraw() {
   C.el.querySelector(".cgs").innerHTML = g;
   let p = "";
   if (C.stage === "live" && C.mode === "peek") {
-    const got = peekLocks().length;
+    const got = C.locked.length;
     p = '<p class="camh">' + (C.msg ? esc(C.msg) : got ? "Got " + (got === 1 ? "one" : got) + ". " + (got < n ? "Now lift the other card's corner." : "") : "Hold the phone a few inches above the bot's cards. Lift the corner of one or both cards so the number and suit face the box.") + '</p><p class="camh small">It reads the small corner, so the cards can stay low and covered. Pictures stay on this phone and are never saved.</p>';
     p += '<div class="rowbtns"><button class="btn" data-c="now">Read now</button>' + (C.torch ? '<button class="btn alt" data-c="light">' + (C.light ? "Light off" : "Light on") + "</button>" : '<button class="btn alt" data-c="photo">Take a photo instead</button>') + "</div>";
   } else if (C.stage === "live") {
@@ -2981,14 +3034,16 @@ function camLock(i) {   // a card counts as read once the same answer comes back
   const cnt = {}; let best = null;
   for (const r of h) if (r && r.card != null) { cnt[r.card] = (cnt[r.card] || 0) + 1; if (!best || cnt[r.card] > cnt[best.card]) best = r; }
   if (!best) return null;
-  const k = cnt[best.card], sure = h.some(r => r && r.card === best.card && r.sure);
-  return (k >= 3 && sure) || k >= 4 ? Object.assign({}, best, { sure: sure || k >= 4 }) : null;
+  const k = cnt[best.card], sure = h.some(r => r && r.card === best.card && r.sure), riv = CardEye.RIVAL(best.card).reduce((a, c) => a + (cnt[c] || 0), 0);
+  if (riv && k < riv + 3) return null;   // its look-alike (spade or club, Q or 4) also showed up: wait until it clearly wins
+  return (k >= 3 && sure && !riv) || k >= 4 ? Object.assign({}, best, { sure: (sure && !riv) || k >= 5 }) : null;
 }
 function peekLocks() {   // cards seen again and again in the last few frames; one or two corners can be in view at once
   const cnt = {}, best = {}, sure = {};
   for (const f of CAM.hist) for (const r of f || []) { cnt[r.card] = (cnt[r.card] || 0) + 1; if (r.sure) sure[r.card] = 1; if (!best[r.card] || r.score < best[r.card].score) best[r.card] = r; }
-  const u = camUsed();
-  return Object.keys(cnt).map(Number).filter(c => !u.has(c) && ((cnt[c] >= 3 && sure[c]) || cnt[c] >= 4)).sort((a, b) => cnt[b] - cnt[a]).slice(0, CAM.slots.length).map(c => Object.assign({}, best[c], { sure: !!sure[c] || cnt[c] >= 5 }));
+  const u = camUsed(), riv = {};   // frames where a look-alike showed up instead of this card (two look-alikes seen together are two real cards)
+  for (const f of CAM.hist) { const seen = new Set((f || []).map(r => r.card)); for (const c in cnt) if (!seen.has(+c) && CardEye.RIVAL(+c).some(x => seen.has(x))) riv[c] = (riv[c] || 0) + 1; }
+  return Object.keys(cnt).map(Number).filter(c => !u.has(c) && (riv[c] ? cnt[c] >= riv[c] + 3 && cnt[c] >= 4 : (cnt[c] >= 3 && sure[c]) || cnt[c] >= 4)).sort((a, b) => cnt[b] - cnt[a]).slice(0, CAM.slots.length).map(c => Object.assign({}, best[c], { sure: (!!sure[c] && !riv[c]) || cnt[c] >= 6 }));
 }
 function peekGuess() {   // for "Read now": the most often seen cards, even if not settled yet
   const cnt = {}, best = {};
@@ -3013,8 +3068,13 @@ function camTick() {
       const b = camLayout()[0], img = camCrop(v, VW, VH, (b.x - R.left - ox) / sc, (b.y - R.top - oy) / sc, b.w / sc, b.h / sc, 360);
       let r = []; try { r = img ? CardEye.readIndex(img) : []; } catch (e) { r = []; }
       C.hist.push(r); if (C.hist.length > 8) C.hist.shift();
-      const locks = peekLocks();
-      if (locks.length === C.slots.length) { camCheck(locks); return; }
+      for (const lk of peekLocks()) {   // a card stays read once it settles, so the corners can be shown one after the other
+        if (C.locked.length >= C.slots.length || C.locked.some(x => x.card === lk.card)) continue;
+        const twin = C.locked.find(x => CardEye.RIVAL(x.card).includes(lk.card));
+        if (twin) { twin.sure = false; lk.sure = false; }   // two look-alikes in a row: ask for a quick look at both
+        C.locked.push(lk);
+      }
+      if (C.locked.length === C.slots.length) { camCheck(C.locked); return; }
       camDraw(); C.timer = setTimeout(camTick, 60); return;
     }
     camLayout().forEach((b, i) => {
@@ -3037,7 +3097,7 @@ function camCheck(reads) {
   camDraw();
 }
 async function camStart() {
-  const C = CAM; C.stage = "live"; C.hist = []; C.msg = ""; camDraw();
+  const C = CAM; C.stage = "live"; C.hist = []; C.locked = []; C.msg = ""; camDraw();
   if (C.stream) { try { await C.video.play(); } catch (e) { /* ignore */ } camTick(); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { C.stage = "error"; C.msg = "The live camera isn't available here, but you can take a photo of the cards instead."; camDraw(); return; }
   try {
@@ -3097,7 +3157,7 @@ function camClick(ev) {
   const C = CAM, a = b.dataset.c, v = b.dataset.v;
   if (a === "close") { camClose(); render(); return; }
   if (a === "photo") { C.el.querySelector("input").click(); return; }
-  if (a === "now") { if (C.mode === "peek") { const g = peekGuess(); camCheck(C.slots.map((_, i) => g[i] || null)); } else camCheck(C.slots.map((_, i) => camGuess(i))); return; }
+  if (a === "now") { if (C.mode === "peek") { const g = C.locked.concat(peekGuess().filter(x => !C.locked.some(l => l.card === x.card))); camCheck(C.slots.map((_, i) => g[i] || null)); } else camCheck(C.slots.map((_, i) => camGuess(i))); return; }
   if (a === "light") { C.light = !C.light; try { C.stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: C.light }] }).catch(() => {}); } catch (e) { /* ignore */ } }
   if (a === "again") { C.reads = []; camStart(); return; }
   if (a === "forget") { CardEye.forget(); }
