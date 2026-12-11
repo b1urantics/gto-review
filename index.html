@@ -79,9 +79,6 @@ main{display:flex;flex-direction:column;gap:14px}
 .picker button:disabled{opacity:.22;cursor:default}
 .picker p{margin:0;font-size:13.5px;color:var(--muted)}
 .updbar{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:60;min-height:52px;border:0;border-radius:14px;background:linear-gradient(180deg,var(--gold2),var(--gold));color:var(--gold-ink);font:700 16px var(--font-body);box-shadow:0 8px 24px rgba(0,0,0,.4)}
-.picker.deck{gap:5px;padding:10px}.picker.deck{gap:4px}.picker .dk{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
-.picker.deck button{min-height:38px;padding:0;font:800 19px/1 var(--font-display);background:linear-gradient(160deg,var(--card),var(--card2));border:0;display:flex;align-items:center;justify-content:center;gap:1px}
-.picker.deck button i{font:400 17px/1 var(--font-body);font-style:normal}
 .step{display:flex;flex-direction:column;scroll-margin:calc(120px + env(safe-area-inset-top,0px))}
 .note{font-size:14.5px;color:var(--muted);margin:0}
 .ctx{font-size:15px;margin:0;color:var(--muted)}
@@ -884,7 +881,7 @@ function preflop(hand) {
   if (!hero || SEATS.indexOf(hero) < 0 || hand.cards[0] == null || hand.cards[1] == null) return out;
   const ci = classIdx(hand.cards[0], hand.cards[1]), cn = className(ci);
   const sd = SEATS.length >= 4 && hand.straddle === "UTG" ? SEATS[0] : SEATS.length >= 4 && hand.straddle === "BTN" ? "BTN" : null;
-  const ORD = sd === "BTN" ? SEATS.filter(p => p !== "BTN").concat(["BTN"]) : sd ? SEATS.slice(1).concat([SEATS[0]]) : SEATS;
+  const ORD = sd ? SEATS.slice(SEATS.indexOf(sd) + 1).concat(SEATS.slice(0, SEATS.indexOf(sd) + 1)) : SEATS;   // with a straddle, action starts with the seat after the straddler and the straddler acts last
   const N = SEATS.length, st = { contrib: {}, folded: {}, acted: {}, bet: sd ? 2 : 1, unit: sd ? 2 : 1, raises: [], lines: {}, limpers: 0, ptr: 0, exNotes: [], order: ORD,
     eff: p => (N === 2 ? (p === "SB" ? "HSB" : "HBB") : FROM_END[Math.min(8, N - 1 - ORD.indexOf(p))]), early: p => N - 1 - ORD.indexOf(p) > 8 };
   SEATS.forEach(p => (st.contrib[p] = p === "SB" ? 0.5 : p === "BB" ? 1 : 0));
@@ -1791,24 +1788,16 @@ function slotBtn(slot) {
 }
 function staticCard(c) { return '<span class="pc static ' + SCLS[c & 3] + '">' + cardFace(c) + "</span>"; }
 function picker(slot) {
-  if (/^(f|t|r|ro:|sd:)/.test(slot)) return deckPicker(slot);
-  if (!groupOf(slot) || groupOf(slot).indexOf(state.ui.pick) < 0) return "";
-  const used = usedCards(state.ui.pick), rk = state.ui.rank;
+  const g = groupOf(slot); if (!g) return "";
+  // board and shown cards open by themselves on the first empty spot; the bot's own cards open when you tap a spot
+  const target = g.indexOf(state.ui.pick) >= 0 ? state.ui.pick : state.ui.pick == null && /^(f|t|r|ro:|sd:)/.test(slot) ? g.find(x => getCard(x) == null) : null;
+  if (!target) return "";
+  const used = usedCards(target), rk = state.ui.rank;
   let h = '<div class="picker"><div class="rk">';
   for (let r = 12; r >= 0; r--) h += '<button data-a="rank" data-v="' + r + '"' + (rk === r ? ' class="sel"' : "") + ">" + RANKS[r] + "</button>";
   h += '</div><div class="st">';
-  for (let s = 0; s < 4; s++) h += '<button class="' + SCLS[s] + '" data-a="suit" data-v="' + s + '" aria-label="' + SNAME[s] + '"' + (rk == null || used.has(rk * 4 + s) ? " disabled" : "") + ">" + SYM[s] + "</button>";
+  for (let s = 0; s < 4; s++) h += '<button class="' + SCLS[s] + '" data-a="suit" data-slot="' + target + '" data-v="' + s + '" aria-label="' + SNAME[s] + '"' + (rk == null || used.has(rk * 4 + s) ? " disabled" : "") + ">" + SYM[s] + "</button>";
   return h + "</div><p>" + (rk == null ? "Pick a rank, then a suit." : "Now pick the suit.") + "</p></div>";
-}
-function deckPicker(slot) {   // board and shown cards: the whole deck on screen, one tap per card, then on to the next empty spot
-  const g = groupOf(slot); if (!g) return "";
-  const target = g.indexOf(state.ui.pick) >= 0 ? state.ui.pick : state.ui.pick == null ? g.find(x => getCard(x) == null) : null; if (!target) return "";
-  const used = usedCards(target), left = g.filter(x => getCard(x) == null && x !== target).length + 1;
-  let h = '<div class="picker deck" role="group" aria-label="Tap the card">';
-  for (let r = 12; r >= 0; r--) {   // a row per rank, aces on top; columns are clubs, diamonds, hearts, spades
-    h += '<div class="dk">'; for (const st of [3, 2, 1, 0]) { const c = r * 4 + st; h += '<button class="' + SCLS[st] + '" data-a="deck" data-slot="' + target + '" data-v="' + c + '" aria-label="' + (RANKS[r] === "T" ? "10" : RANKS[r]) + " of " + SNAME[st] + '"' + (used.has(c) ? " disabled" : "") + ">" + (RANKS[r] === "T" ? "10" : RANKS[r]) + "<i>" + SYM[st] + "</i></button>"; } h += "</div>";
-  }
-  return h + "<p>" + (getCard(target) != null ? "Tap the right card to change it." : "Tap the card." + (left > 1 ? " " + left + " to go." : g.length > 1 ? " Last one." : "")) + "</p></div>";
 }
 function grid(r, c, heroCi, clickable) {
   let h = '<div class="grid">';
@@ -2433,7 +2422,7 @@ function setupCard() {
   if (np >= 4) s += '<div><p class="lbl">Straddle ($1.00)</p><div class="chips">';
   if (np >= 4)
   for (const [v, l] of [["", "None"], ["UTG", "UTG straddle"], ["BTN", "Button straddle"]]) s += '<button class="chip' + ((h.straddle || "") === v ? " sel" : "") + '" data-a="straddle" data-v="' + v + '">' + l + "</button>";
-  if (np >= 4) s += "</div>" + (h.straddle === "BTN" ? '<p class="note" style="margin-top:6px">Button straddle: action starts under the gun and the button acts last preflop.</p>' : "") + "</div>";
+  if (np >= 4) s += "</div>" + (h.straddle === "BTN" ? '<p class="note" style="margin-top:6px">Button straddle: action starts with the small blind and the button acts last preflop.</p>' : "") + "</div>";
   const sb = stackBB() / (h.straddle ? 2 : 1);
   s += '<div class="potedit"><label for="stack-input">' + (sesOn() ? "Bot's stack $" : "Your stack $") + '</label><input id="stack-input" type="number" inputmode="decimal" step="0.5" min="1" max="1000" value="' + (stackBB() * PE.BBV).toFixed(2) + '"><span>' + Math.round(sb) + (h.straddle ? " straddles deep" : " big blinds") + "</span>" + '<div class="adj" role="group" aria-label="Adjust stack">' + [-10, -5, -1, 1, 5, 10].map(v => '<button data-a="stk" data-v="' + v + '">' + (v > 0 ? "+" : "−") + Math.abs(v) + "</button>").join("") + "</div>" + '<span class="hint">' + (sb < 14 ? "Very short: preflop switches to shove-or-fold ranges." : sb < 35 ? "Short stack: ranges tighten, 3-bets go all-in, and postflop commits sooner with top pair or better." : sb > 70 ? "Deep stack: suited and paired hands open up, 4-bets are no longer shoves, and one pair plays smaller pots." : "Used as the effective stack for everyone in the hand. Ranges are tuned around $25 and shift as this changes.") + "</span></div>";
   return s + "</section>";
@@ -3261,7 +3250,7 @@ const CardEye = (() => {
    before anything is filled in. Nothing from the camera is saved or sent anywhere. */
 const CAMICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 const CAM = { locked: [], el: null, video: null, stream: null, slots: [], where: "", stage: "live", hist: [], reads: [], sel: 0, rank: null, msg: "", busy: false, timer: 0, work: null, mode: "scan", light: false };
-function scanBtn() { return ""; }   // board cards go in by hand with the one-tap deck; the camera only peeks at the bot's own cards
+function scanBtn() { return ""; }   // board cards go in by hand with the same rank and suit picker as the hole cards; the camera only peeks at the bot's own cards
 function peekBtn(group) {   // the bot's own hand in a bot session: read it from lifted corners so nobody else at the table sees it
   if (!sesOn()) return "";
   const empty = group.filter(s => getCard(s) == null); if (!empty.length) return "";
@@ -3496,13 +3485,8 @@ const H = {
   straddle(v) { if ((state.hand.straddle || "") !== v) { state.hand.straddle = v || null; state.hand.pre = { acts: [] }; clearActs(0); state.ui.sizing = null; touch(); } },
   pick(v, el) { const slot = el.dataset.slot; state.ui.pick = state.ui.pick === slot ? null : slot; state.ui.rank = null; },
   rank(v) { state.ui.rank = +v; },
-  deck(v, el) {   // one tap puts the card in and moves to the next empty spot
-    const slot = el.dataset.slot; if (!slot) return;
-    setCard(slot, +v); state.ui.rank = null; state.ui.fresh = slot; state.ui.follow = true; touch();
-    const next = groupOf(slot).find(x => getCard(x) == null); state.ui.pick = next || null;
-  },
-  suit(v) {
-    const slot = state.ui.pick; if (!slot || state.ui.rank == null) return;
+  suit(v, el) {
+    const slot = state.ui.pick || (el && el.dataset.slot); if (!slot || state.ui.rank == null) return;
     setCard(slot, state.ui.rank * 4 + +v); state.ui.rank = null; state.ui.fresh = slot; state.ui.follow = true; touch();
     const next = groupOf(slot).find(x => getCard(x) == null); state.ui.pick = next || null;
   },
