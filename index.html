@@ -134,6 +134,7 @@ main{display:flex;flex-direction:column;gap:14px}
 .adj{display:flex;gap:6px;flex-wrap:wrap;flex-basis:100%}
 .adj button{flex:1 1 0;min-width:44px;min-height:44px;border:1px solid var(--line);background:var(--surface2);border-radius:11px;font:600 14px var(--font-mono);padding:4px 2px}
 .adj.four{display:grid;grid-template-columns:repeat(4,1fr)}
+.adj.six{display:grid;grid-template-columns:repeat(4,1fr)}.adj.six .plus{color:var(--accent,inherit)}
 .amtshow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
 .amtshow b{font:700 30px var(--font-mono);color:var(--gold2)}
 .amtshow span{font-size:14px;color:var(--muted)}
@@ -547,7 +548,9 @@ function rangePct(w) { let s = 0; for (let i = 0; i < 169; i++) { const row = Ma
 
 const pct = x => Math.round(x * 100) + "%";
 const BBV = 0.5; // cash value of one big blind ($0.25/$0.50 game)
-const bb = x => "$" + (Math.round(x * BBV * 20) / 20).toFixed(2);
+const CHIP = 0.25; // smallest chip in the game: every amount shown or played is a whole number of chips
+const bb = x => "$" + (Math.round(x * BBV / CHIP) * CHIP).toFixed(2);
+const chipTo = (x, cap) => x >= cap - 0.01 ? cap : Math.min(cap, Math.round(x * BBV / CHIP) * CHIP / BBV);
 RFI.HSB = parseRange("22+,A2s+,K2s+,Q2s+,J2s+,T2s+,92s+,83s+,73s+,62s+,52s+,42s+,32s,A2o+,K2o+,Q2o+,J4o+,T5o+,95o+,85o+,74o+,64o+,53o+,43o:0.5");
 RFI.HISO = parseRange("66+,A7s+,A9o+,K9s+,KTo+,Q9s+,QJo,J9s+,T9s");
 VS_OPEN.HBB = { HSB: pair({ r: "77+,66:0.5,A9s+,A8s:0.5,A5s,A4s,A3s:0.5,A2s:0.25,ATo+,A9o:0.5,A8o:0.25,A5o:0.25,KTs+,K9s:0.5,K6s:0.5,K5s:0.25,KQo,KJo:0.5,KTo:0.25,QTs+,Q9s:0.5,Q7s:0.25,QJo:0.25,JTs,J9s:0.5,J7s:0.25,T9s:0.5,T8s:0.25,T7s:0.25,98s:0.5,97s:0.5,87s:0.75,86s:0.5,76s,75s:0.25,65s,54s:0.75",
@@ -841,7 +844,7 @@ function recPre(st, hero, ci, cn) {
   if (U > 1) why += " With the straddle on, the straddle acts as the big blind: stacks are effectively half as deep and seats are treated by how many players act behind them, so these ranges are a rougher guide.";
   if (toCall > 0 && !shove && nR > 0) why += " You are getting " + pct(toCall / (pot + toCall)) + " pot odds on a call of " + bb(toCall) + ".";
   size = Math.min(STACK, size || STACK);   // a raise can never be more than the stack
-  return { street: "Preflop", ex, raiseAmt: Math.round(size * 10) / 10, rec: { type: order[0], amt: order[0] === "raise" ? Math.round(size * 10) / 10 : undefined }, bestLabel: nm(order[0]) + (f[order[1]] >= 0.25 ? ", or " + nm(order[1]).toLowerCase() + " (mixed)" : ""), freqs: f, raiseLabel: cap(rl), callLabel: cap(cl), why, chart: { r: r === ZERO ? null : r, c: c === ZERO ? null : c, title }, ci };
+  return { street: "Preflop", ex, raiseAmt: chipTo(size, STACK), rec: { type: order[0], amt: order[0] === "raise" ? chipTo(size, STACK) : undefined }, bestLabel: nm(order[0]) + (f[order[1]] >= 0.25 ? ", or " + nm(order[1]).toLowerCase() + " (mixed)" : ""), freqs: f, raiseLabel: cap(rl), callLabel: cap(cl), why, chart: { r: r === ZERO ? null : r, c: c === ZERO ? null : c, title }, ci };
 }
 function seatRange(st, real) {
   const w = seatRange0(st, real), q = PROF && PROF[real];
@@ -1139,7 +1142,7 @@ function decide(c) {
     const nm = a => (a === "raise" ? "Raise " + (T0 >= stack - 0.01 ? "all-in " : "to about " + bb(T0) + " ") + rKind : a === "call" ? "Call " + bb(B) : "Fold");
     D.bestLabel = nm(best) + ((ev[best] - ev[second]) / pot <= 0.035 ? ", or " + nm(second).toLowerCase() + " (close)" : "");
     if (c.betNote) D.ex.push(c.betNote);
-    D.rec = best === "raise" ? { type: "raise", amt: Math.round(T0 * 10) / 10 } : { type: best };
+    D.rec = best === "raise" ? { type: "raise", amt: chipTo(T0, stack) } : { type: best };
     if ((ev[best] - ev[second]) / pot <= 0.035) D.rec2 = second === "raise" ? { type: "raise", amt: Math.round(T0 * 10) / 10 } : { type: second };
     D.metrics = [["Your equity", pct(E)], ["Equity needed", pct(need)], ["Min. defense", pct(mdf)], ["In your range", inRange]];
     let why = "Calling " + bb(B) + " into " + bb(pot) + " needs " + pct(need) + " equity. Against the range that bets this way, " + desc.text + " has about " + pct(E) + ". ";
@@ -1180,7 +1183,7 @@ function decide(c) {
   const close = !lead && !multiTight && !oopCaution && !giveUp && !(noBluff && !betBetter) && (Math.abs(bestB.v - evCheckAdj) / pot <= 0.035 || (betBetter && s === 2 && purpose === "as a bluff"));
   D.bestLabel = lead ? "Check" : betBetter ? "Bet " + sizeTxt(recB) + " " + purpose + (close ? ". Checking is close" : "") : "Check" + (close ? ". A bet of " + bb(recB) + " is close" : "");
   if (Math.abs(fAdj) >= 0.05 && c.exFold) D.ex.push(c.exFold + (fAdj > 0 ? ", so betting gains: the bot bluffs and bets more often here." : ", so bluffs lose money: the bot only bets hands that want a call."));
-  D.rec = lead || !betBetter ? { type: "check" } : { type: "bet", amt: Math.round(recB * 10) / 10 };
+  D.rec = lead || !betBetter ? { type: "check" } : { type: "bet", amt: chipTo(recB, behind) };
   if (close) D.rec2 = D.rec.type === "check" ? { type: "bet", amt: Math.round(recB * 10) / 10 } : { type: "check" };
   D.metrics = [["Your equity", pct(E)], ["If a bet is called", pct(recR.ec)], ["Folds to a bet", pct(recR.f)], ["In your range", inRange]];
   let why = cap(desc.text) + " has about " + pct(E) + " equity against " + vr + " here, which puts it in the " + rangeTxt(p) + " of your own range. ";
@@ -1718,7 +1721,8 @@ const SYM = ["♠", "♥", "♦", "♣"], SCLS = ["sp", "he", "di", "cl"], SNAME
 const GRADE = { best: ["✓", "Best"], ok: ["≈", "Fine"], inaccuracy: ["!", "Inaccuracy"], mistake: ["✕", "Mistake"], blunder: ["✕✕", "Blunder"] };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const C = t => RANKS.indexOf(t[0]) * 4 + PE.SUITS.indexOf(t[1]);
-const r1 = x => Math.round(x * 10) / 10; // internal unit is big blinds; 0.1bb = $0.05
+const r1 = x => Math.round(x * PE.BBV * 4) / 4 / PE.BBV; // internal unit is big blinds; amounts round to the $0.25 chip
+const rC = (x, cap) => x == null ? x : x >= cap - 0.01 ? cap : Math.min(cap, r1(x)); // a chip amount that never passes the stack
 const seats = () => PE.seatsFor(state.hand.players || 6);
 const stackBB = () => (state.hand.stack > 0 ? state.hand.stack : 50);
 function newHand() { return { stack: 50, players: (state && state.hand && state.hand.players) || 6, heroPos: null, cards: [null, null], pre: { acts: [] }, streets: [{ cards: [null, null, null], acts: [] }, { cards: [null], acts: [] }, { cards: [null], acts: [] }] }; }
@@ -2434,13 +2438,13 @@ function tableHTML(pre) {
 }
 function sizingPanel(title, presets, z, max) {   // big quick sizes, a live amount and a keypad, so a bet goes in with a few taps and no phone keyboard
   const typed = z.txt != null && !z.fresh ? z.txt : "";
-  let s = '<div class="sizing" id="now"><p class="lbl" style="margin:0">' + esc(title) + '</p><div class="amtshow" aria-live="polite"><b>' + (typed ? "$" + esc(typed) : z.amt > 0 ? "$" + (z.amt * PE.BBV).toFixed(2) : "$0") + "</b><span>" + (z.amt > 0 ? (Math.round(z.amt * 10) / 10) + " bb" : "Tap a size or type it") + '</span></div><div class="qsz">';
+  let s = '<div class="sizing" id="now"><p class="lbl" style="margin:0">' + esc(title) + '</p><div class="amtshow" aria-live="polite"><b>' + (typed ? "$" + esc(typed) : z.amt > 0 ? PE.bb(z.amt) : "$0") + "</b><span>" + (typed && z.amt > 0 && Math.abs(r1(z.amt) - z.amt) > 0.001 ? "goes in as " + PE.bb(z.amt) : z.amt > 0 ? (Math.round(r1(z.amt) * 100) / 100) + " bb" : "Tap a size or type it") + '</span></div><div class="qsz">';
   for (const [l, v] of presets) s += '<button class="' + (Math.abs(z.amt - v) < 0.01 && !typed ? "sel" : "") + '" data-a="size" data-v="' + v + '"><b>' + l + "</b><span>" + (l === PE.bb(v) ? (Math.round(v * 10) / 10) + " bb" : PE.bb(v)) + "</span></button>";
   s += '</div><div class="keypad" role="group" aria-label="Type the amount in dollars">' + ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"].map(k => '<button data-a="key" data-max="' + max + '" data-v="' + k + '"' + (k === "del" ? ' aria-label="Delete">⌫' : ">" + k) + "</button>").join("") + "</div>";
-  s += '<div class="adj four" role="group" aria-label="Adjust amount">' + [-5, -1, 1, 5].map(v => '<button data-a="sizeadj" data-max="' + max + '" data-v="' + v + '">' + (v > 0 ? "+" : "−") + "$" + Math.abs(v) + "</button>").join("") + "</div>";
+  s += '<div class="adj six" role="group" aria-label="Add or take off chips">' + [0.25, 0.5, 1, 5, 10, -0.25, -1, -5].map(v => '<button data-a="sizeadj" data-max="' + max + '" data-v="' + v + '"' + (v > 0 ? ' class="plus"' : "") + ">" + (v > 0 ? "+" : "−") + (Math.abs(v) < 1 ? Math.round(Math.abs(v) * 100) + "¢" : "$" + Math.abs(v)) + "</button>").join("") + "</div>";
   return s + '<div class="rowbtns"><button class="btn" id="size-ok" data-a="size-ok">' + sizeOkLabel(z) + '</button><button class="btn alt" data-a="size-cancel">Cancel</button></div></div>';
 }
-function sizeOkLabel(z) { return (z.type === "bet" ? "Bet " : "Raise to ") + (z.amt > 0 ? PE.bb(z.amt) : "…"); }
+function sizeOkLabel(z) { return (z.type === "bet" ? "Bet " : "Raise to ") + (z.amt > 0 ? PE.bb(z.amt) : "…"); }   // PE.bb shows the amount rounded to the chip it will go in as
 function preCard(A) {
   const pre = A.pre, hero = state.hand.heroPos;
   if (pre.status === "setup") return '<section class="card"><h2>Preflop</h2><p class="note">Pick your seat and both cards to start.</p></section>';
@@ -2493,7 +2497,7 @@ function streetCard(S, post, isLast) {
     if (me && n.d) s += recCard(n.d, "p" + S.s + "-next", false);
     if (z && z.s === S.s) {
       const presets = z.type === "bet" ? [25, 33, 50, 66, 75, 100, 150].map(p => [p + "%", r1(Math.min(n.stack, n.pot * p / 100))]) : [2.5, 3, 4].map(m => [m + "x", r1(Math.min(n.stack, n.theirs * m))]);
-      presets.push(["All-in", r1(n.stack)]);
+      presets.push(["All-in", n.stack]);
       s += sizingPanel(z.type === "bet" ? (me ? (sesOn() ? "The bot bets" : "You bet") : nameAt(v) + " bets") + " how much?" : (me ? (sesOn() ? "The bot raises" : "You raise") : nameAt(v) + " raises") + " to how much in total?", presets, z, r1(n.stack));
     } else {
       s += '<div class="step" id="now"><p class="lbl">' + (me ? (BOT.on ? "Record the bot's action" : "What you did") : esc(nameAt(v)) + "'s action") + '</p><div class="chips">';
@@ -3493,9 +3497,9 @@ const H = {
   },
   dorec(v, el) {
     const k = el.dataset.s, A = state.A;
-    if (k === "pre") { const d = A && A.pre.next && A.pre.next.d, r = d && (d.pick || d.rec); if (r) prePush({ type: r.type === "check" ? "call" : r.type, amt: r.amt }); return; }
+    if (k === "pre") { const d = A && A.pre.next && A.pre.next.d, r = d && (d.pick || d.rec); if (r) prePush({ type: r.type === "check" ? "call" : r.type, amt: rC(r.amt, stackBB()) }); return; }
     const S = A && A.post && A.post.streets[+k], d = S && S.next && S.next.d, r = d && (d.pick || d.rec);
-    if (r) pushAct(+k, { type: r.type, amt: r.amt });
+    if (r) pushAct(+k, { type: r.type, amt: rC(r.amt, S.next.stack) });
   },
   mode(v) { BOT.on = v === "bot"; BOT.rolls = {}; BOT.outcome = null; if (BOT.on && SES.s) sesNewHand(); else { state.hand = newHand(); state.example = false; state.ui = { pick: BOT.on ? null : "h0", rank: null, sizing: null, chart: null, toast: "" }; } },
   botwhy() { BOT.why = !BOT.why; },
@@ -3518,7 +3522,7 @@ const H = {
     if (v === "del") t = t.slice(0, -1); else if (v === ".") { if (t.indexOf(".") < 0) t = (t || "0") + "."; } else { if (/\.\d\d$/.test(t) || t.replace(".", "").length >= 6) return; t = (t === "0" ? "" : t) + v; }
     z.txt = t; z.fresh = false; z.amt = Math.min(+el.dataset.max, (parseFloat(t) || 0) / PE.BBV);
   },
-  sizeadj(v, el) { const z = state.ui.sizing; if (!z) return; z.fresh = true; z.amt = Math.max(0, Math.min(+el.dataset.max, Math.round((z.amt + +v / PE.BBV) * 10) / 10)); },
+  sizeadj(v, el) { const z = state.ui.sizing; if (!z) return; z.fresh = true; z.amt = Math.max(0, rC(r1(z.amt) + +v / PE.BBV, +el.dataset.max)); },
   "su-n"(v) { const U = SES.setup, n = +v; U.n = n; U.seats = U.seats.slice(0, n); while (U.seats.length < n) U.seats.push(null); if (U.seats.indexOf("bot") < 0) U.seats[0] = "bot"; if (U.btn >= n) U.btn = 0; U.edit = null; },
   "su-edit"(v) { SES.setup.edit = SES.setup.edit === +v ? null : +v; },
   "su-pick"(v) { const U = SES.setup, i = U.edit; if (i == null) return; if (v === "bot") { const j = U.seats.indexOf("bot"); if (j >= 0) U.seats[j] = U.seats[i]; } U.seats[i] = v || null; U.edit = null; },
@@ -3609,11 +3613,11 @@ const H = {
   "size-ok"() {
     const z = state.ui.sizing; if (!z) return;
     if (z.s === "pre") {
-      const pre = PE.preflop(state.hand), amt = r1(Math.min(stackBB(), +z.amt || 0));
+      const pre = PE.preflop(state.hand), amt = rC(+z.amt || 0, stackBB());
       if (!pre.next || !(amt > pre.next.bet)) { state.ui.toast = "A raise has to be bigger than the current bet (" + PE.bb(pre.next ? pre.next.bet : 1) + ")."; return; }
       prePush({ type: "raise", amt }); return;
     }
-    const S = state.A.post.streets[z.s], n = S.next, amt = r1(Math.min(n.stack, +z.amt || 0));
+    const S = state.A.post.streets[z.s], n = S.next, amt = rC(+z.amt || 0, n.stack);
     if (!(amt > n.theirs) || amt <= 0) { state.ui.toast = z.type === "bet" ? "Enter a bet size in dollars." : "A raise has to be bigger than the bet faced (" + PE.bb(n.theirs) + ")."; return; }
     pushAct(z.s, { type: z.type, amt });
   },
