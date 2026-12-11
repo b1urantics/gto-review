@@ -591,6 +591,82 @@ function openDepth(seat, w, d) {
   for (let i = 0; i < 169; i++) o[i] = co[i] >= w[i] ? w[i] : co[i] + (w[i] - co[i]) * (1 - t);
   m[key] = o; return o;
 }
+const EQ_B = "4N/e3OLh3+Hc39/f7tHT09LU1dXW1dfY2Oze0M/Lz9LV09XW19fr3djPyMzN0NXT1dbX6t3X087Gyc3P1NPU1e/d2NTRzsfLzdDW1Nbu4d3Y09LNxsnM0dXV7t/h29fT0M3Gys3R1u/g39/a19LOzcbKz9Lq4eDe3tvW08/Oyc7R7OLh39/g3NjT09DO0u3i4eDf4ODb2dfY0dTt5OLh4OHf4d3c3d7StrW0trW0tbKytrWGV7e1tbm5uLm6u7y8wcB2oqKlp6mmqamqrb/BqnWfoaSlp6ipqaq+wKimdZ+go6WoqKmpwcWqp6R6oaCio6inqb7FrqqnqXqdnqKkqKm+w6+tqqilepqfoaeowMOwr62op6N6nJ+iprzEsK+xrKqmo3qbnqO9xbCxrrGsqKake5+lvse0sbGwsa2qqKh9pcHIs7KxsbGxramsrX62tLWzs7SwsbO0TlK2nZ2fo6OioqOjpIbBV7GytrW5uLm6u73Apbx1n6CjpqinqqqsvqS8pHSfoaWlqKiqqr+nwaqmeJ+io6Woqam/qcCrqaR5np6ipqmowKnDrqqnpHqcoKKmqb+pxK6tqKSleZqfoqW6qcWvsK6pp6N8nKCjvKrGsbGvraqlpH2hpLypx7OxsLCuq6eqfqa+rcizsrKxsa2rrK1/srOxsbOusLKyTlKXtp2go6Gio6OjpU6cULObn5+io6GipKWGwL1ZrbOztri6ury9vaaiu3Sfo6Smqairq7yppb6oeZ2fo6aoqKm8qKe+qaR6nZ+kpaqqvKmrwKumpXqdn6OmqbuoqcOtqaWlfJ2goqe6qanDsK2pp6R7nKCjuaqrxLGxrqymon2hpLurqsaxsbGuqqiof6W8ravHs7Gysa+srK2Csa6ur6ytrq1NUpeWtqGkpaKioqOkTp1Sk7GeoaOjoqKkpFCem1Kum56hoaGjo6SGwL63Wa+vsrW7uru9uqumorp5n6Cjp6moqrqrqKa5pHmdn6Onqqm5qqmpvaele52fpKWququoqcCqp6V6naCip7arqarErKqppX2eoaW3qaqpxLGuqqimf6GkuKuqqsaxsa2qqamApbmrravHsrGyrq2trYKrqqqnp6eoTVGSkpO0n5+enqGgoE6ZUJCPsp6gn56fnqFPm5hRjrCZnqCen5+hUZqXk1CsmJudn5+goIbAvbe2Vq2vsra5u7y0qaWin7Z0nJ6jpaqps6eppKC5o3eboKOmqrKmp6ajvKejdZufo6Wwpqelp8Gpp6J6nZ+isaenqabFramopnygo7KoqKenxLCuqaanfaWyqaiop8axsayqq6x/pqShoaGiTVGQkpGWuJ+gn6CgoE+ZUY+QlLagoJ+fn6FQmZdRjZKynqCfnqGiU5iXlFGMrpudoJ6goFicm5eWVKuZm56hoaKGxL+8uLdXrbGztrm8rqaopaKht3eboKKnqq6lpqilorijd5ygo6aqp6amqKa9pqR5nJ+jqqanp6anwaqoo3uipKuoqKmnqMavqqapfaWrqKmoqKnFsa6prKx/nJiamppOU5OSkpWYuKCgoKOhT5hRjY2SlbifnaGhoFGZlVKLj5O0n6CfoJ9UmJSTUo2RsJygn6CgWZ2Yl5RSkK+cnaGgo1+gnJmXl1SqmZueoKKGwsO/u7m0Wa6wtLi8pqenp6SjobZ3m5+lp6KopqenpaO6pHidoaSiqKenp6imv6ekeqCkoqmop6aoqcKrqKl+paSpqainqqnIr6qtrYCRkZGUTVGQj5GVl5e5oJ+gok+YUo2NkpWXt6Cfn6JQlpVQioyQlLafnp6eVJiVjlGNkJC0oJ+gn1qbmZOTUo+QsJ2fn6Fen5yXmJNVjq2bnaGgaKCfmpqWlFOqmJueoYbCwb++vLi2WK2wtbeYqKelpqOhn7Z4nqCkmamnpqanpaO6pHihpJmnqKilp6emvqioe6ScqKinp6inqcKrq619jI2NUVSSkZGWmJmYuaKkpFKbVY+Ok5aYmLiioqJTmJZTio+SlJi5o6KiVpiUklSLj5KVtqGioF2dmZeSVo2Qk7OioqRknpyZlZRXjZGxn6KiaqCgnJiXlVePr56hpHSgnp+bmZiVWKudoKKGxMTCwb+7t7NdsLS5lKqqqaipp6Wjunqlp5Wtq6ioqaqnpr+sfamVq6urqamoq6nDsLCChYdPVJKRkZOXmJecuqOjUJpVkI+Sk5eWm7ijo1OYlFSLj5KVlZi5oqFXmJWRVYuNkZOZtqGhXJuYlZJUi42Pl7ehomGfnJmVk1iOj5a0oqJrnp+bmJWTV46SsqCjc56dnZuYl5VXka6eoXijoaChnZyamFWum5+GwcPCwsK+u7i6XbS4jayrqqioqqimosB8qI+qrKmqqqmrqKXEsH+HT1GSkpKTlpeWmpq6o1CaUo+OkZOVlpiauaNTmJVUjI2PlJaXmLiiVZmTklSMjJCTmJe3o1ycmZSTVouOkZWauKBhnZqWlJJWio6SlbegaZ6dm5aXkFaNkZS0onSenZ6al5WUVY+SsZ93n6GfoJ2amJZWjrKegKOioJ+fnZqZlVaznobFxcLCw8G+u7y+YLqNq6urqKqnqqelp8N+S1KSj5GSl5WUmJqbuk2ZUZCOkJOVk5eYmblSl5NRipCSk5WXmZm4VJeVkVKLjpCRlpiYt1qcmZSSVIyPkZWZmLdinJyWlJNXio2Tlpm2aZydmpeTkVSJj5GWuXKbnpyXl5SRVo2QlLN3oKGenZyYl5ZUjpOzfqKhn56fnJuWlleUtn6ioaGhoJ+cm5qaWbiGxcPCwcPCw77AwcJhTrSysre2tre4uLm8vr5um5ufoKKgpKKjp7y+pW+Wmp2goaOjoqa8vKWgbZeanJ6ioqKlvcKoo6FymZmcn6Gho7zCq6iio3KWmpueoaO8wqypp6GhdJSYnaClvcGqqqmloZ5zlZmcoLrCrKusqaSin3KVmZu7xK6tq6yopKKedpmcvMaurKytrKqkoaN3nrzHsK2srqutqKaoqXjc2trf4uHg4OLi5Ljp0dHR0tPV1dTV19i36NvQzM7O0dTU1dbXtOfc1s7Jy83Q09PV17js3dfUzcnKzc/U09a1793Y1tHPx8rN0dXVtu7i3NjT0M7FyczS1bbv4ODb19TOzcXKztKz7uDe3trX08/NxsrOtPDh393f29fV0M/M0LXw4d/f3+Dc2NXV0dC38uLh4ODh4NzY2NrRtbO1tbWztLW2t0uGW7Wztrm4uLi5urxuwL52oKSmqKuqrKysbr3AqHago6Wmqqusq3O/v6yoeKCho6Wpqap3v8Wuqal7oKGlpampdb7DsK6qqH6coKSlqnS+w7SwrKilfZyfo6dzwMKxsq6rqKR+n6GkdMDEsrKwrqqnpn+hpHTBxLSzr7KuqqepgaV1wsa1s7Oysa+qrKyDs7OzsrOysrS1Z01Rs56goaWkoqSlpUqGv12xsrW0uLi4ubpxvqW8dqGkp6mrqqutdL2nvKd5oaGkpqioq3W9qr+sp3ufoaOnqal0va3AraimfJ+hoqipdbytwrGsqKZ/nqGkp3W8qsKxraunpn+doKR1vqzDsrCtq6mjg6Kkdr6uxrOxs66sqamCpXa/r8a0s7Kxr6ytrYOxsbCwr7CxsmpNUpa0oKOmo6WkpaZpT55SsZ6go6Sko6WlTYbAuluvs7K1uLi4uHS8qaS4eaGjpaeoqqp1u6unvKd7nqKjp6qrdrytq7uqp3ydoKSmq3W5q6vArKmlfZ+hpad3u6ysxK6rqKV/nqCldbutrMGyrqmopoCipXS8rqvEsbKvrKmogqZ2vK6txbKysq+rra2Fq6urqqurrGZOUpKQtKGhoaGioqNmT5hRkLCdnqGgoaKiZVKYllCrm52fn5+hokyGvrq4WK+usbW4ubpvtqelobl4np+hp6mpcbWrp6O4o3mcoKOkqnG0p6qnvKelep6ho6hxs6mnqMCsp6Z8nqGjc7apqKnDrqunpn2hpXK1qqipxbGuq6iogqRztqurq8Swsa+srKyBo6WjpaalY01Rj46UtKCgnp+foGJPlVCMkbCdn56doJ9iUZSUUI2tm52gn6CfZVeYlZRRq5ecnZ+gnkmGvru3s1err7K1uLpurqikoZ60dZyeoqaobq2mpqOjuaR2naCjp22tpqOnpbunpHmboaJurKalp6a/qaekfKKica+mqainxK2rqKh+pHGvqKenp8Sxramrq3+cm5yenmROT42MkZa4n56goKFkT5RRi4+Us6GfoKChZFKUk1GNkLGdn56goGZYmJeTUpCtm56fn6BlXpyamJdSq5eanqCjSYbCvrm2tFissLK2uG+lpqekoaC2dZ2fpadvpqanp6Wjt6R6nqCkcKanpqWopbympHyho3CmpaenpqjAqqenfaRxqKiop6ipxK+rrKyAlJSVlmZPUI6NkZWatqCioKBlUJNQi42Rk7afn6GgZFKVkFGMjZKyn5+foWZYmZOTU4+Qr52gnqBnX52Yl5VUj62cnaGfZWagm5qXllOqmpueoUmGwcC+ube0Waqvs7htnaampqSjoLV4naGib52np6aopqS5o3qgpW+dqKempqimvqanfqVyn6ioqKeoqMKrrayAjY6OZU5PjIyPlJaXtqGgoGVQlVCKjZCWl7WgoKFiU5KQUIqNkZK2n5+gZleYlI9SjY+SsaCgn2dgm5mVlFSMj7CeoqFlZp6bl5aVVI+smp2iaHCeoJyYmJVUqZqcnkmGwsHBvLu4tFursLJrlainp6eloqC0eqKkbJWpp6aoqaajuqh9pW2WqKeop6iqpr6srH+Hh2NOUI6LjpSWlpa3oaNkTpRRiY+RkpeVtqGgY1OUkU+KjZCVl7aeoGdYl5WRUIqMkJK0np9mYJmYlJFTjI+RsqCgZWedmZeUk1ONka6doWZwnZycl5eUVZCtmp9ieJ6fn5qbl5RVqpicSYbBwcHAvbm3tFywtGuPp6anp6ikop+6e6RtkKunpaaoqKWjvqx/hmJMUY2NkJOXlZaVuKFjTpNPioyQkpWWlrefYlGSkFCKjI+TlpW2n2VXlpWRUoyPkJKWtZ9kXpuWk5NTioyQk7aeZWadmZaUkFSLjpGzoGVwnJ2ZlpSRU42QsJ1ieJ2dnZqXlZRVjquaYn+fnp6fmpmWlVaunEiGw8LAwMG8u7a5XLRrjqinp6enqKajpL59YktNjYyQkZWUlZeYuWNNk02KjI2SlJSWl7dgUJOSTomMjpKVlJW1Y1eYlJFSi42QkpaWtmRfmpeTklSJjo+TlbVkZZyalpGRU4qMkZO0ZW+bnJeXlJFTi46RsmN3nJydmpiUklSMkK9jfZ6dnJyZlpWTV5CxY3+fnp2dnpqYlZhXs0iGxMHCwb/Avrq6vF68Tq6xtLO2tre3urq8obptl5qeoKOjoqWlu5+6oW2ZmZyfo6Sjo7yiwKahc5abm5+ioqK8pr6mpKFzl5qanqKhvKTBqqajoHWWmJ2go7ukwayqpaCfdJWYm6C3pcGtrKiloZ51lpqduqXErq2tqKainneanruoxa+sq6yqpaKkeaC7psavrq2srammpqd6ULKwsra1tbW2ubplvb1vm5+goqWjpaamZb29pXCYnZ6ipKOlpWq8v6ijdJqbn6Cio6NtvsGrpqN2m5qcoKSlbLvBrKmkpHaXmpygo228wK2sp6Khd5abm6BqvMCvrqmnpKF5lpmeabvBsK+tqqein3mboGq+wrCvrK+rpqGke59sv8Wxsq2urqupqKl91tXa3eHg4eHi5Le25NHR0tLT1dTV1te0tePa0c3Oz9HV1NXWt7bm3NjOysrM0NXU1ri469zY1M3Hyc3R1da4ue7d2dTQz8jKztLXtrfu4NzX1NDOxsrN07S47d3f29fUz87GzM+zue7g3+Db2dPOz8vPtrnw4eDf39za09XQ0La58eLh4eDg3NjZ2tCxsrK0srO0s7ZQTYZfs7O1t7m5uLm6cnC7vnmkpaqpra6tsHdzvr2seqOjp6mrrKx4dr2+rqp9oaOlqKuqeHi9xLCrp4Cjo6Woqnh5vsKyrqurgp+hpah4er7BtLCtqqWAnqKkd3m+w7WzsK2ppYOgpnl4v8O1tLOwrairhKd4eMDGubWztbCsrK2Gsq+ysLGwsrJsaVBTtKGipaampqioUFCGvWCvsba0t7i4unZzu6i6eqKmp6mrq613d7urvKl8oqOlqauseXm7rsCtqICgo6aorHh6u62/rqungqGipKh5erutwrGsqqeCn6KmeHm6sMG0saypp4Oipnl6vLDDs7SvrKqph6d6fL6xxLWzsrGura6HqqyrqqysrWlmT1KRs5+hpKOkpKVnZVKYUq+dnqKlpKSlUE2Gvbtcr7GytLi4uXNztqmkuHmhoKWoqqt0drasp72ofZ6hpKercnW1rKm8qqZ7nqKlpnN0tqqsvqyopX6do6Z0dbasrMOurKqngqKndXa3rKzEs6+rqKmApXZ2t62tw7SysautroOmpqSlpaZlY1BRkJGzn6GhoqKjZGRSlVGQsJ6eop+homhlV5uXUauZnJ6ioqJNTYa9urdarq2vtbi5cHKvp6WjuHufoaSoqnJwr6qmo7ilep6fpaZxc6+pqqe6qKN8nqGkcnOvqaiqv6unpH6io3R0saqqqsSurKipgKZ0dLCqqKrDs62rrK6CnJ6dnZ9jYU5Rio6RtKGdn5+hYl9RkU+MkbCcnqCfoGVjV5aUUY6tm5ygn6FkZl2YlpVTqpibnZ+gS0uGvLm3slirrbG0uW9upaelo5+zd5ygo6hubqWnpqWhtqJ4nJ+jbnCkp6eopLunpHyfo29xpqenqae/rKipfqRxcqioqKipxK2rrK6AlJOUlmVhT0+KjpCWtaCgoKBlYFOQUI2Rk7Cgn6CgZ2VXk5JTjJGvnqKhoGZmXpmYlVOPq5qeoaFnZmecmZiVVqmYnJ+iSUuGwb25trJZqq2xt25um6empaOes3mcoaNwb52lpqimpLmle6CkcHKep6emqKa9p6l+pnFynqenqKiqwaqsrIGNjo5kYlBRi42RlZi1oqChZGFSkFCKj5CVtaCfn2hlWJSQUoyQkrKhoKBmZl6YlZNTj5GsnqCgaGdonJiXlVaOq5qfomdmcZ+ZmpiWV6iYnJ9KS4bAwLy5t7Ncq66ybW+VqqiopaSgtHijo25wlaimp6empLmne6ZtcJWpp6mnqqe9rKx/iIhiYU9QiY2RlJiYtqKgY2JSkVCLjpGUmLagoWZkV5OQUYqNkpOzoJ9maF+XlJBTjI+QsaCgaGZpnJmUk1WOka+doGZlcJ6bl5WVVI6smp5jZXmenpqYmJVXqZicSkuGwcG+u7i2slutsWxvjqmnp6aloqK4fKVub4+qqKipqaWjvax9h2JhTk+KjpGSlJWXtp9jX1KRT4qPkJSVlrSgZGRXlI9Sio6RkZa3nmVnXpeUkVKMjY+UtZ5lZmaZl5WRVI2PkrGhZmRvnpmZlJJVjJCvnGRleZ6dmpeWlFWNrJpjZn+dnZ6amZSTV6ycSkqGwb/Av7y4tLdcs21tjammp6WopaGjvn5iXktNiY6PkJWWlpe3Yl9PkE+JjI+TlZaVtWZjVZOPUYqNj5KWlrNkZl2YlJFRio2Qk5a1ZmRnmZaUklOKjpCTtWZkcJ2Yl5SQVIuPkbFjZXidm5mXlZNUjI+wYmN9nZ2bm5aVk1eQsGNmf52dnJ2amZeZV7JISYXBwsDAwLy5urlfvrpOq6+ws7a2t7i6uqCct22anJ2hpKOlpbuioL2icZeZm5+ioqO4p6K7o6Fyl5mcn6OjuaSmvqejn3KXmpygo7qko8KrpqKfdpeanaG1pabBraqnoZ52lpmct6emwq2sqaajn3ecnbenp8WurKyppqOkeJ65p6jGsK2sraunqKl7vFKtsLOytrS1t7hluaG5b5ydoKGlpKaoarujuqVympudn6SipG26pr6po3WZmp6ho6Jsuqi+qKShc5eZnKGjbrqowK6oo6F3mJqfoWu4p7+wq6eloHqWmp1su6nCr66rpaSge5yebLuqwrCurqqopKR8n2u9qsWxr66urKaoqXxVsbCxtbW1trW4aGe6u3Cdn6Smp6ipqW1uuruodJufn6GlpqZvb7q9qqZ3nZ2eo6alb3G7wa2npXucnJ6hpnBwu8Cvq6ele5ibn6Fvb7u/sayopaF8l5yecXC6wbGxq6ikonydoW9wvcOysbGqqaSmf59xcL7DtLKvsK2oqamA0tba3N/f4OHjt7a13dDQ0dLR19bW1rm4t+Pa0MvOzNHV1dW3urjm29bQycvM0dbWubi56tvX1M3Iyc7S17i5uO7c2NXRz8fKztOyt7fs4NvX09HOxsrOtLi37uDg3NnUzs7Kz7W5uu/h4eDb2dTWz9C3u7nv4uHg4d7Y2tvQsLCwsrCxsrJVUU6GYrOytLi3uLm5d3Z0ur19pqaqrK2usHl5d7q+rYCipKeqrq57fXm6vrCpgaKkpqqufnx9vcOxraqEpKSnqXt8fbnBs6+srIafo6d8fX28wbazrqyph6Sofn58vMO2trGvrKqHpnx8fb3Ft7W1sa6vr4uqrayrrK2taWdmUVSxoKGkpqWop1VRTYa7X7Cws7O3uLh2dnK0qLp8o6Slqq2td3Z3tae7qH2hoqaoq3h5eLarvqungZ+jpad3eXm2rryuqKmBoKKkdnd6t63Bsq6rpYOkpnl5eritwrSyraqrhqZ4eXq4r8O2tLOtra2GpKalp6aoaGViUVKSsZ+hpKSkpWtoY1iYUq6dnqKkpqRSUU6GvLherbCwtLi4c3Jzr6ejt3ugo6Spq3Z1dLCppbulf52hpKh0d3WurKm6p6Z/n6GidnV2sKusvq2pp4GhpnZ2eLCtq8GwrKmpg6R4eHixrKzBsrCsrK2Enp6dnZ9mY2FQUI+SsaCjoaOjaWZjVpZSj66eoKKjo2hoZV6YmFSsmZ2do6NNTk6GvLi1Wq2tr7S2c3Jyp6ikoLd6m6ClqHFycqaqpqO2pnqeoKRxcnKnqailuqmjfaGldHR0p6mpq8CrqKiApnV1dampqqrDr6urrYGTlJWVZGJdUE+MjZKxoKGfn2dlYViSUYyQrp6goZ9mZWNdlpNTjqubnaCgZWZmZpiXllSolpyeoUtKSoa7uLSyWqmtsLVvb26bp6ahn7N4m6Cib3BunKeopKG3o3qgpHFxcJ2op6elu6infKRycXGdp6enqL+qrKyAjI2OY2JeUlGLjJCUtJ+gn2lkZFaRU4yQkrGhn6FnaWVek5NUj5Gun6CgZmZnZpiWlFWPqpyfo2hnZnGcmpiVVqiZnZ5LTEyGvry5trFbqayvbHFtk6appaShs3qgpGxwb5aopqemo7ioeqRucXGWp6epqae7q6yAhohjYF9TUIqMkZSYtKGhZ2RiVpFPio+Rk7Ogn2VoZV2UklOLkJGwoJ9nZWdnmJSTVY6RrZyhZ2ZmcJuYlZVXjqucnmRlZnifm5iWlVenmJxKTE2Gvr+7uLWxXq2vbXFwjainqKajn7d8pG5wcY+nqKeopqO5q4CHYmBdUE6KjJGTlpe0oWdlYVWRUYqNkJKXtKBkZWNclJFSi4yQkrOfZ2ZmZpaUkFSMj5Kwn2dmZHCbmJSUVo2Or59kZWR4nZqXlZNXjaubY2Rjfp6gmpmXlVirm0lLSobAv766ubS1XbBtcG+Op6ilqKWhpLx9YWBcT06JjI+SlpWWtmVkYFWQUYqMj5OVlrNjZ2RdlZBTiY2RlJazZ2VmY5WTjlSJjpGSs2ZlZW+YlpSRVYyQkrBiZmR3nZuWlJJUjZCuY2Vkfp2dmpWWlFeQrmNlZ3+cnJ6amJeXWa9JTEyGwcG+v7u4ubpfvbm1T62sr7O2tri5tqahnLdxlpufoKWkpLanpKC4oXGYmpyipKS2pqeiu6SgdJabnaCktqSlpb+mo59zmJqcoLKmpqbCqaakoHeWmp+0pqWlwa6qpqSheZygtKanp8SuraqnpaR7n7WpqKfErq2uqaioqXq7uFGrsa+xtLW3t2u3pKG3cJucnKCkpKZst6WjuqR2mZueo6Sja7eppbmloHWYmp2ipm22p6e9p6Whd5ian6Futqmnwaumo6F3l5yebbeoqMGuq6ekonqcn225qKjBr62qpqWle59uuaqpw7CvrauoqKqAulWvrrOxtrS2t25rtqO3c52eoaWnp6hubrimuqR2mZqgoqWmcXK3qb2ppHuanJ+ipnBxuKq+qqekfJmcn6JxcbirwK2qpaJ9mpugcHO4q8CxrKmloX6coG9zuavCsLCrqaWlf6FycrqtxLOxsK2qq6uAWLCvsrW0sre3cW5st7t2n6CjpqioqnJycLi9qXicoKGlqKhzc3K4vaqme5yfoKOodnV0ucCtqKZ/np+hpXJ0dbfAr6ynqICanqBzdnS4wLKtqqaigJ6hdnV1ucG0s6+rqKiConV1dbzCtLGxr6urq4XR1dnc3+Dh4bm1uLXf0NDR0tHW1ta2uLe14tvQzM3O0tbXtrm5uObb18/Ly83T17e3t7jp29fSzsfKz9Ozt7e77dzX09HOx8rPtLi4uOzg3dnU0s7Kz7a6urnu4OHd2dXVz8+2uru77+Lh4d7Z2drRqaurrKuurlZVUVKGYrGwsrW3trd2eXZ0s7p7paeorLCvenl6eLa8rH6jpKiqrXp6eXu1vK2pg6Kjpqp7fnx8t8CvraiFo6SlfHx8fLfBtLCsqoekpnt8fX24wLeyrqusiKh7fX58uMO2tLKvrq+KpaampqinbWtpZlhUsKCioqamp1VVU1CGumOtr7CztrV1dnV0rqW4e6Gjp6qtd3Z4eK+puKl+oaSmq3h6eHivrL2rqIKhoaR3eXh4sK69r6qng6OleXp6e7KuwrKtqqmGp3p8enqyr8C0sq6uroeenp+foWtqZmVXU5KwoJ+jo6Zra2hnXphWrZydoqSlUVNSUIa6tF+rrq+zt3VycnSmp6O1e5+gpal1dnN2qKmluKZ/nqGldnV1daesqLmqpIChpXR2dnaprKy9raiqg6Z2eHd4qa6uwLCsrq2FlpaWl2toYmFXUI6RsKGioKBpaWdkXZVTjqydnqSiaGhpZWWXllaom52fo09OUE+GubWyXqyrr7Nxc3Jyn6ekorZ9naGkc3NxcZ+pp6S1pXyio3VzdHGfqaqmuaipf6R1dHRznqqqqr2rrK2CjYyNZmRhX1dSi4+Srp+fn2VoZGFekVOMj6yboaBnZmVjZZaUVY6nmp2haGdnZW+Yl5RWp5ubnktMTE6GubWzsF2mq69vcW5ulKejo6Cye6Cjb3Bwb5SnqKeitKd7o3BxcXCVp6moprmrq36Hh2dlYF5WUYqOkJSzn6BnZmRhXY9Si4+SsKCfZWdoZGSUklaNj62eoWdnZWdvl5aTVo6om55mZ2Zmd5yYl5ZXppiZS01MTYa+uraysF2sr25xcW+Np6imop+0faRvcHBwjqeoqKWjuayAh2ZjYmBXT4mMkJSWsp5lZ2RfW45QiY2RkrKeZWVoYmSUkVSNjpCvn2VmZWRul5SSVo2Oq5xlZmZld5uXlZVWjqmaZWdlZn+empiXlFiqnUpMTE6Gv7y5trOzXq9ucHBujamnqKWjorl+ZWNgX1ZOiY2Ok5aWsmdmZGFbj0+KjJGTlbJmZWZjY5OPVIyMkZKzZ2ZmZm+Wk5BVi46RrmRmZmV3mJmTklaMj6xkZmVnf52Zl5SSWJCsZWdmZn6cnZuYlpdarUpMS0yGvr68uLe3t1+8uLWyTKisr7K5t7qwpKGemrNvlpmcoaOjsKOjoJy2n26Wmp2fpK+goaOfuqGecJaanKCsoqChor6moqFylpqdrqOho6LDqqejoXSbn66jo6Ohwq6rqKOkdp2upKSko8StrKmmp6d6vLizT6yrrrG1tblosqOinrhwmJmboaOkZ7Glop+2oG+Wl52gpGmwo6SiuKOgdJeZnaBnsKOjo72loqB1l5mdaLKlpaTAqqajoXibnWmzpKOkwq2qp6Ole55ps6ampsStrqumqKl7u7dRq6+usbW2t2dqsqOhtXKbnp6hpqVsbLSlo7qidZebnZ+jbWyyp6S5o6B2mJueoGxusaWnvKikoHiXm55tb7Kmp8GsqKSie5uga26xqKfAr6uppKV8oG5us6ipwq+trKepqn26V62ss7C0tLhrbmyxobV0nJ6gpKanbm9vsaS3pXebm56kpXBwcLKovKeje5meoaJwbnGxqruspKJ7mJugcHFxs6q/ramnoX6coHFxcrKrv7Gsq6Smf6Byc3K1qsCysa2nqaqCWq+vrrO0s7RwcG5rs7l3n6Cjpqmqb3FxcLG5qHmcn6KkqHNwcnGzuqqmfZufoKV0dnN0tL+spqWBnJ6gdHZ1c7O/sKumpn+doHRzdXSywLSvq6eng6FzdHV1tb+ysq6pqquE0tXZ29/h4ba3tbO03tDQ0tDT19e1t7e3tOLbz83OztLXtra2trXk29fPyMvQ07C2trW36NrX087Gys6zuLa3ue3d2dbSzsvQsra4uLju4t/Z1NbQ0LK5uLi67uLi39nb2tGlpqWoqKhXWFRTUoZkra6vs7Szd3d5d3Wtt32jpaisrnl3eXp4r7iqf6Ckp6l5enl6e7C6rKmDoqOlenx7fX2wvrGrqIanp3p9fHx9sr+0r6quh6V6e3t8fbLAtbOtrrCInZ+foKJubmtpZ15VrZ+goqamVVZWU1OFtWKqrLCwtXR3d3Zzp6S2faClpqt2d3d2eKeotaaBn6SmeHp5enqpqrqrpoKhpnd5eHl6qK27ramphaZ5enl4e6qvvrKurq6IlpeXmGtramZjXlSQrJ6ho6Jqa2poZmWXVKmanqKlUFJTVVKGtrJgqayssHN0c3N1nqWgsnyfoKR2d3V2dqCoprejf6CkdHZ1dXehq6i3qaiApXZ3d3Z2oausu6qtq4SOjo5oamdkZF5UjY+snaGhZ2lpZ2NllFSNqpufoWlpZ2lnb5eVVqaanJ9NT1FRVIa2sq5fp6etcXNzcnKWpqOfsn+gonFzdHFylamno7OnfqRwcnNzdJepqae2qqqBh4hlZ2JhYFtRio2QrJ6eZGVmY2BkkFOLjqmdn2ZmZGZkbpOSVIummp1kZWZlZXeXlZNVopWZSk1MTk+GtrOvrF2oq2xwb3BvjqijoZ2yfKFucnJvcI6mpqSgtad+hmRmYl9dXE+IjY6TsJ5kZ2dkYmWOUYuNkaufZ2ZmZmVslJJVio2pm2RmZmZmdZeUklSNppllaGdoZ3+ZmJaUWaaaSkxOTk+GurayrrBdrG1yb3BwjaWlpKChtn9lZWRhXVtRiIqOkpawZGRkY2Bijk+Hi42RsWVmZWZkbJKRVIqOkK1jZWRkZXaVkpFWjI6oZGdnZ2d/m5aVklePqWRoZmZlfpuZmJWUWqpKTE5NT4a6urays7Rfwby6tLFMqKyvs7e4q6OkoZ6btG+Xmp6ho6mioaOfnbefcJaZnqClo6Oho6G7o59ylpqdp6GjoqOkv6ikoHWanqempaOkpcOrpqOldp+opKSmo6XFr6qnqKp5u7izsUyoqq+xtrdkqqOgnJmyb5WZnKCjZaqjo56dtaBwlZqdoGWqoqKhnriinnOVmZ1mqaGgoKK9paKedZqeZ6qkoqKjw6mmo6R4nmeqoqOjo8OuqqanqHm7trJPrauusba1aWmro6CdtXGXmZ6hpGhoqqahn7Sgc5iYnqBoaqqjpKK4o6B2lZucamqqo6Slvqeln3ianWlrraWmpsKqp6Sle6BrbKympqbCr6unp6p7ubRUqa6rsrW0a2prq6KetHSbm5+ip2xta62korqkdZmanqJrbG2qp6S3pKB4mJufbG9sq6eovKiloXubn21uba2op8CtqaSmfaBtb26tqafAr6ynqKl/t1esq6+vs7RubG1rq6O1dZ2doaOlb25ub62ktqV3m5ygo3BwcXKsp7uoo3yZnKFwcXBwrKq7qqaje5yfcHFwcqyrvq+pp6aAoHFzcXKtqr+yraioq4BbqqyssbGyb29vbmyrtXadoKSmqHBwcHNwrLenepqeoqVxcHJyc6u3qaR8mZyfc3V1dnetu6ynpICfn3N1dnR1rb2wraeqgaBzc3R0da68tK+qqaqD0NXY3ODgtLW2tbOz3tDR0NHV2LW1tLW1tOHa0MzNz9Sxs7O1t7bk29bNyMvNsrS1trW46NzY09DMz7O1t7e2uO3e2tXV0NC0tre3t7ju4t7Z2trQnJ6foqFYWVpWVlWGZKysrLGxeXd2eHZ2p7N9oaaoq3h5eXp5eqi0qoGfo6V6end7fH2ptqymgqOkfHt8fX59qr2vqaqHqHx8fX1/gKq8sqysroeWl5eYbmtta2lmZlWnnJ+hpFRVVldXVYaxYaemrKx1dHV2dXSeo698n6Gld3Z2d3d5n6WypYCio3h6enp4fKCpt6eohaZ4eXh5eXqjrbetrKyDjpGQamlsaWZkZVWOqZyfomxqa2tpaG+WVaWZm6FSU1VUVlaGsa5go6ipcHN0dHR1laOirX2go3N2dXd3dpmmpLKogqJ0dnd1dneZq6eyq6uBiYhqZ2lnZWJkUoqQqZ2gaGhpZmZkbpFUi6WZnWVnZ2lnZniTk1Sjl5lPTk9RUlWFsq6rXaepcXNycnN0kaSinrF+oXFzcnNzdJCnpaGyqH+GZWNlY2BdYlGGi42pnGRmZGZiYm2OU4eNpZphY2RkZGN0kY5UiqGXZGVmZGVofpaUkFajmEtMTU5PUYWxsKusXKhub3FvcHCNpKOdnrF6YmVnYWBeYlCHio2QrWZjZGZjY2uMUYmLkKpkZWdmZmV0kI5UiYymZWZmZmZnfpSSkFaNpGVnZ2dnaICXl5SUWaZJTE1PT1KGtbKvr69ewMC8uLSwTamusrW6o6KioqCcmrNwmJqeoJ2ioqKioZ63nnGXmp+epKKioaShu6Ogc5uenqWjpKOkpMCpo6R2oKCmo6SkpaTDq6epqnm/vLizsE2oq66zt2aho6GfnZuycZeZnaFloaKfo6CetqBxlpqdZqGioqOkorqknXSanWmhoaWioaS+p6OkeJ5noqSjo6Smwquopql5urayr06lq660t2ZkoaOhnpuxbpabnaFlZ6Cjop+ctJ9zlZufZmWhoqGkobqinnSZnWhnoaOjoaS9p6Kkdp9oaaOjpKKkwaqnp6h6ubWwUamqrbG1amlopKOfnrVzlpqeo2hoaaKmo6C0oXWXmp5pa2mipKSjt6SfeJqeamxro6SkpbuopKV5n2tsbKWmpqbBq6epqny3slWnqquws2xsa2ujop+xdpqZn6NsbG1tpKWitqJ5mJudbW1tbaOopbaloXqan25tbm6kp6i6qKWkfaBvb3BvpKiov62nqqqBslmoqK2tsm1ubW1ro6GydpmdoaRub25ubqKjsqN5mZugcHJxcXKlprinon2cn3BxcXFwpKq5q6WlfZ9vcnJxcqarva6oqaqBWqinqq6tcW9ucG5uorB3nJ6hpW9wcHBxcaKypXqZnKBycnFyc3Wks6ejfZ6ddXR0dnZ3prmqpqiDo3N0dXZ2eKe5rqmoq4HQ1Nfd4LWzsrOzs7Ld0NDQ0tSxs7Oys7Sz4drOzM3QsLOys7S2t+Xb18/P0bG1tLSzt7jq3dfYz9GwtbW3tbe679/Z2tzRlZeZmlhZWVtaWlqGZKSmqKt3eHZ3eXZ4nK5/n6CkeHp5enp7e5+wpYGfo3p7enp7fn6hsKenhaR+fHx8foGBo7arq6yIjZGRbW5sbmxqanBVoZmcnlRWVlhaWVqGrGSgo6dzdXZ3dnh4lqCqfZ6idHh3d3h5fJejq6WAonZ5eXl6e32YprGpqoWIimtsamxpaGZsVIuhmJ1na2lqampod5FVn5WYUFFUVVZaXIarqGGipnJzdHR1dniPoJ6sfaB0d3Z3dXd5kqOgsKiAiWZnaGlmY2NsUoeLpJllaGhnaGZkdY1TiZ+VZWhnaGdpaHyRjVaflk1QUVFTVVmGrKiqX6VvdHR0dXV1kKOenbB/ZWRjZWNiYWpRhIeLo2JkY2NmYmFziVKFh6BjZmRmZWZmeo+MVImgZGdkZWdoaH6SjY5XoUtNTE5QU1eGraqpqlzAvr68uLSwTqqusbWSoqGioqCdm7Rvlpudk6OioaCjoJ+4n3GboJSjo6GhoqaivaSjdJ6VpaOioaOkpcCop6h4v7+6t7SvT6irr7NmmKKio56dmrJxl5mdZZekoaOjoJ23oXSanWeYoqOho6Shu6SjdZ9nmaOioqSjpL+oqKl4wLm1s69QpauvtGVll6GjoJ2bsXGWmZxnZ5eio6Ogn7WecpqdZ2iYoqChpKG6o6V3n2lql6Sko6SmvqioqXu5tbGtUKWprrFmZ2WXo5+emrBwlZmdZ2dlmKKin561nnSZnGhnaJeioqShuaOkd55oaWiZo6Oho7ynp6d4ubKvVKinrbBpamtqmKGenLN1lpmeaWppaZmjoqGyoXWanmxramuZpaWjt6SkeZ1sbGtrmqWkpbunqKh7s7FWpKqqrmpqbWxsmaGerneYmZ1tb25ubJqkobSieZqdbm9ub22dqKS2pKV8n21wb29tnKent6eopnytW6OlqKltbW1tbmyYnqx3mJydbm5vcG9xmqGwonmbnXJxdHFxcpyktKSkfp9xcXFwcXOdqbaop6h/XKCko6pwb3FtcG9wmKt3l5ueb3BxcnJ0dJmsoXuZnXNzcnJ0dHicr6SkgJ51dnV0dnh5nLSopqiBz9TY3bC0srKzsrKy3NDQ0NGws7OysbS1s+DZ0NHSsbWzsrK0trjl29zQ0bO1s7Oztbe5693d3NCNkJFYWVpbXV5eYYZmnZ+hdHd4eHh6enyVpn+coHd4eXp5fH1+l6ekgp55e3t6en5+g5mqpqWEh4tpbGxsbm1qa3ZVmpSXVVRXWVpeXGKGo2Wen3R1dnd2dnp8j5qlf513eHh4eXl5fpGdqaWCiGhqampqaWdodVOFm5Fna2pra2trbH6LVZmUUVJUU1VaXWCGpKJhnXJ0dHN1d3Z7j5qap35lZmhmaGZmZnVSgYWbZWdoZ2loZ2l7hlSDnWZnaWhpamxtfYmLVpxOUFBRUlVaYIakpKRewr+/v724tLFTrrK0jqelpaSmo6KfuHSfoo+npqakpKakor2ndqOQqKalpKamqaa/rK15v769urazr0+nrLFikKOjoqKgnJ2ycZqdZZCkoqShpKCetqV1nmSPpaOhoqSkpLqoqXa+vbm2sa9RpquvYmWPpKOkoZ6bsXGcoGVqj6Oho6Sin7aldJ1laI+koqSlpaK6qKp5u7m1sa1SpqquY2dmj6KkoZ+cr3SbnWVnaI+jo6SiobSidZ5namiQpKOlpKO3p6l4tbKvrFGkp6pkZ2ZljqOfnpyvc5qdZGloZ4+io6KfsaN3nWZpaGePo6OjobamqHmzsKxUpKepZ2pqaWuRoZ6drXeZnWlra2pqkqWjnq6jd5xpbWtqbJGjp6K0p6d7rqtXoKSkaWptbGxvkJ+cqneZnmttbW5vbpOjn6+ke5xrbW5vb3GSpaSvp6V7qVqeoKJrb25sbm5wj5umeJmca3FvcHBxdJOfqKJ7mm9ycXFycnWUoq6mpIBdmJubbW5vcG5ycnSQo3eWmm1wc3Fxc3V4kqWffJhwdHRzcnV4e5OnoaKAz9TXsrKysbG0sbOz2tHT1rOzs7CxsbO0tuDez9a0tLSzsrO0t7bl3+DQiIpTWlpbXV9hZGiGZpeXdnh5eXh6fn6Cj56BmHh6ent5e32ChZGgoISJa25tbW1vb29yflWVj09WVllaXWJkaIacZZh1dnh4d3p6foGPlZ+BZ2trbGpsa2xxe1N/lWhra2tsa3BxdH2EWJVNU1NVVlpeZGiGnp1hwsHAv7+6uLO2VLK2h6empqOjpaOhnb12oYmmpaakpqWlpKHArne/vr68u7azsFGssWGIo6ShoaSgnZu2dJ5kiaSkoqGipKKfvKh2v728uLWxr1Krr2NmiKSioaOhnpu1dp9mZoimo6Ojpp+euql3u7u4tLKtU6qvY2hliKSjo6Gem7R2nWZoaIijoqKkop65qXi6t7OvrFKorGVnZmeIoqKgnpyydJ5naGhoiaGho6Ggtqh5tK+rp1OjqGVmZ2dmh6GenZiudp1lZ2hpaYihop6cs6Z3r6umVaSlZ2psamtrip+cma53nWhra2tqa4qjoJuvpHmppFWfo2lra2trbW+Jm5iodptqbm5tbm9xi5+bq6J9n1qammtucG5tb3JziJSjeZdub29xcHBzeIyYpJ98XJOUbXFxcnBydHZ7iZx4knFzcnNzc3Z6fIyemn3S17GvsbCvsbOysrHfz9SxsrGwsLGytLOz497Ph1BUVlhaW2FjaW+GY4txdXZ3d3h4fIGIj5F9ZmpoampsbnB0eH5Whk1SU1VWV11jaW+FjWDDwcG/wL+8ube6V7aHpqWlpKWkpaOgocF3vry/vb27trO1U7Bjh6SjoqKio6Ccob12vr27vLq2sbJSsGNmh6SioqOkoZ2eu3a8vLy3tLCyVa5mZ2eIoaOio6Gdnbh3urm2s6+vVKtkaGdnh6OioqGbnbd2trSvq6xTqWVnaGdmh6CjnpydsnevqqaoUqJkZmhnZ2mHn52Ymq90qaSlVqNpampramxtiZyXmKx5oJ9YmmpsbGpubXB0ipSVpHqYXJJtb3Bub29ydXuJj5t5WYVqbm5wcG5xdXuCiYx51rCvr7CwrrGzsrGz5M1JT1FUV1hcYmdtfoZhw8HAv8C/v7q8vb5YwcC+vb69u7e4ulW/vr28vbi1trdUvby7u7m0s7ZTu7q6t7OytFS4uLOvsK9WtK+rqqxUqKOlplKgn6FVmJhYh1dV";
+const PF_L = [1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 20, 25, 30];
+const PF_T = {"UTG": "DDDDB@>;9:987DDCBA>5544444D?DBA<4444333B;9DA<4433333=654D=443332294444C4433222844333B4332227433322A3322164332222@3221643222222@3226432221111=2154322111111;15332211111009", "HJ": "DDDDDBA><=;:9DDDCCA6655444DADCB?5444433C>=DB@4433333@765D@;433322;5444D<433222:44333C4332228433332B3322174332222B3221843322222B3227432221111@2164322111111>1643221111100<", "CO": "DDDDDCBA@C??>DDDDDB9776555DCDDCB7444444DA@DCB?443333B:9=DB?433332?6544D@433222=54433D933222;543333D33221:5432222C3221;43322222C221:433221111B2194322111111A1843221111100@", "BTN": "DDDDDDDCBCCBBDDDDDDB=<:987DDDDDD>886544DCCDDDB844443CAAADDB<43333B9767DB>33222A85444DA:3222A744333D=3221?7433322D2211@64332221D211?543221111D10>5432200000C0=53321000000C", "SB": "DDDDDDDDDDDDDDDDDDDDDDDBAADDDDDDDDCB@>=DDDDDDDDA?>;9DDDDDDDDB=;87DBBCDDDDC?754DA>=ABDDCA833D@;9:;?DDB>32D@:7668;DC@22D?9754432DB=2D>86432222D:1D=864311111D1C<8542111100D"};
+/* ---------- all-in spots. EQ_B is every starting hand's all-in equity against every other (169 x 169, 24,000 boards per matchup, computed
+   for this app), PF_T are 6-max push/fold equilibrium ranges solved from it for 1.5 to 30 big blinds: each letter is the deepest stack in
+   PF_L at which that hand still shoves. Calls against an all-in are worked out at the table as the best answer to the shover's likely range,
+   so they follow the exact pot odds of the hand. ---------- */
+let EQT = null, CWT = null;
+function eqInit() {
+  if (EQT) return;
+  const s = atob(EQ_B), n = 169; EQT = new Float32Array(n * n); CWT = new Float32Array(n * n); let k = 0;
+  for (let i = 0; i < n; i++) { EQT[i * n + i] = 0.5; for (let j = i + 1; j < n; j++) { const e = s.charCodeAt(k++) / 255; EQT[i * n + j] = e; EQT[j * n + i] = 1 - e; } }
+  const combos = [];
+  for (let i = 0; i < n; i++) {
+    const row = Math.floor(i / 13), col = i % 13, L = [];
+    if (row === col) { const r = 12 - row; for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) L.push([r * 4 + a, r * 4 + b]); }
+    else if (row < col) { const h = 12 - row, l = 12 - col; for (let a = 0; a < 4; a++) L.push([h * 4 + a, l * 4 + a]); }
+    else { const h = 12 - col, l = 12 - row; for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (a !== b) L.push([h * 4 + a, l * 4 + b]); }
+    combos.push(L);
+  }
+  for (let i = 0; i < n; i++) for (let j = i; j < n; j++) {
+    let c = 0; for (const x of combos[i]) for (const y of combos[j]) if (x[0] !== y[0] && x[0] !== y[1] && x[1] !== y[0] && x[1] !== y[1]) c++;
+    CWT[i * n + j] = CWT[j * n + i] = c;
+  }
+}
+// equity of every starting hand against range V (card removal counted)
+function eqVsRange(V) {
+  eqInit(); const out = new Float32Array(169);
+  for (let h = 0; h < 169; h++) { let num = 0, den = 0, o = h * 169; for (let v = 0; v < 169; v++) { const x = V[v]; if (x > 0) { const w = x * CWT[o + v]; den += w; num += w * EQT[o + v]; } } out[h] = den > 0 ? num / den : 0.5; }
+  return out;
+}
+// call (1) or fold (0) for every hand: call when equity x final pot beats the price; a thin band near break-even is mixed
+function brCall(V, pot, toCall, margin) {
+  const eq = eqVsRange(V), c = new Float32Array(169), band = 0.02 * (pot + toCall);
+  for (let h = 0; h < 169; h++) { const ev = eq[h] * (pot + toCall) - toCall - (margin || 0); c[h] = clamp(0.5 + ev / band, 0, 1); }
+  return c;
+}
+// push/fold equilibrium shove range for a seat at depth d (big blinds)
+const pfMemo = new Map();
+function nashPush(seat, d) {
+  const extra = seat === "EP1" ? 2 : seat === "EP2" ? 4 : seat === "EP3" ? 6 : 0, key = seat + "|" + Math.round(d * 4) / 4;
+  if (pfMemo.has(key)) return pfMemo.get(key);
+  const t = PF_T[seat === "HSB" ? "SB" : PF_T[seat] ? seat : "UTG"], dd = Math.max(PF_L[0], Math.min(30, d + extra)), w = new Float32Array(169);
+  for (let i = 0; i < 169; i++) {
+    const k = t.charCodeAt(i) - 48;
+    w[i] = k === 0 ? 0 : dd <= PF_L[k - 1] ? 1 : k < PF_L.length ? clamp((PF_L[k] - dd) / (PF_L[k] - PF_L[k - 1]), 0, 1) : 0;
+  }
+  const o = d > 30 ? shiftRange(w, -clamp((d - 30) / 50, 0, 0.5)) : w;
+  pfMemo.set(key, o); return o;
+}
+/* Shove-or-fold after an open at short stacks: the opener's range O meets a re-shove range S. Both sides are iterated to equilibrium
+   (fictitious play), which gives the re-shove range S and the opener's calling range Cc. Money: opener put in `open`, the re-shover
+   `inv` (a blind), `dead` sits in the pot from the others. */
+const rsMemo = new Map();
+function reshoveEq(O, open, inv, dead, d, key) {
+  if (key && rsMemo.has(key)) return rsMemo.get(key);
+  eqInit(); let S = new Float32Array(169).fill(0.15), Cc = new Float32Array(169).fill(0.3); const n = 169, oeq = new Float32Array(169);
+  for (let t = 1; t <= 160; t++) {
+    const a = 1 / (t + 1);
+    for (let h = 0; h < n; h++) {    // re-shover's best response to the opener's calls
+      let den = 0, cw = 0, num = 0; const o = h * n;
+      for (let v = 0; v < n; v++) { const x = O[v]; if (x > 0) { const w = x * CWT[o + v]; den += w; const c = w * Cc[v]; cw += c; num += c * EQT[o + v]; } }
+      const pc = den > 0 ? cw / den : 0, eq = cw > 0 ? num / cw : 0.5;
+      const ev = (1 - pc) * (open + dead) + pc * (eq * (2 * d + dead) - d) + inv;
+      S[h] = (1 - a) * S[h] + a * (ev > 0 ? 1 : 0);
+    }
+    const e = eqVsRange(S);
+    for (let h = 0; h < n; h++) { const ev = e[h] * (2 * d + dead) - d + open; oeq[h] = ev; Cc[h] = (1 - a) * Cc[h] + a * (ev > 0 ? 1 : 0); }
+  }
+  for (let h = 0; h < n; h++) { S[h] = S[h] > 0.85 ? 1 : S[h] < 0.15 ? 0 : S[h]; Cc[h] = Cc[h] > 0.85 ? 1 : Cc[h] < 0.15 ? 0 : Cc[h]; }
+  const r = { S, Cc }; if (key) rsMemo.set(key, r); return r;
+}
+// players still to act behind the hero who could wake up with a hand
+function allinBehind(st, hero) { return SEATS.filter(p => p !== hero && !st.folded[p] && st.contrib[p] < st.bet && !st.acted[p]).length; }
+// share of range O that range c also holds
+function rangeShare(c, O) { const p = new Float32Array(169); for (let i = 0; i < 169; i++) p[i] = Math.min(c[i], O[i]); return rangePct(p) / Math.max(0.001, rangePct(O)); }
 let PROF = null, NAMES = {};
 const who = p => NAMES[p] || p;
 const shiftMemo = new Map();
@@ -614,11 +690,11 @@ function recPre(st, hero, ci, cn) {
   const callers = last ? SEATS.filter(p => !st.folded[p] && p !== last.seat && p !== hero && st.contrib[p] >= st.bet).length : 0;
   const eh = st.eff(hero), U = st.unit, depth = STACK / U; let depthNote = "";
   const heroIP = last ? POST_ORDER[hero] > POST_ORDER[last.seat] : true;
-  let r = ZERO, c = ZERO, rl = "raise", cl = toCall > 0 ? "call" : "check", size = 0, ctx = "", title = "";
+  let r = ZERO, c = ZERO, rl = "raise", cl = toCall > 0 ? "call" : "check", size = 0, ctx = "", title = ""; const ex = [];
   if (nR === 0) {
     if (st.limpers === 0) {
       r = RFI[eh] || isoRange(eh); size = Math.min(STACK, openSize(eh) * U); title = hero + " open"; if (eh === "SB") { cl = "complete"; }
-      if (depth < 14) { r = pushRange(eh); size = STACK; rl = "shove all-in"; depthNote = " With only " + Math.round(depth) + " big blinds, this is a shove-or-fold spot: a normal raise commits you anyway."; }
+      if (depth < 14) { r = nashPush(eh, depth); size = STACK; rl = "shove all-in"; depthNote = " With only " + Math.round(depth) + " big blinds, this is a shove-or-fold spot: a normal raise commits you anyway."; }
       else r = openDepth(eh, r, depth);
       ctx = hero + " opens about " + pct(rangePct(r)) + " of hands when folded to at this stack depth. Open-limping is not part of the strategy" + (eh === "SB" ? " in this raise-or-fold chart." : ".");
     } else {
@@ -630,10 +706,22 @@ function recPre(st, hero, ci, cn) {
   } else if (mine === 0 && nR === 1) {
     const o = R[0].seat, t = VS_OPEN[eh] && VS_OPEN[eh][st.eff(o)], limped = st.lines[hero].some(x => x.t === "limp");
     rl = "3-bet"; title = hero + " vs " + o + " raise";
-    if (shove) { c = last.amt <= 16 * U ? callShove(eh, st.eff(o)) : SHOVE1; ctx = o + " shoved for " + bb(last.amt) + ". Call only with hands that are ahead of a shoving range."; }
+    if (shove) {
+      let V = nashPush(st.eff(o), depth); const q = PROF && PROF[o], call = Math.min(toCall, STACK - st.contrib[hero]);
+      if (q && q.cv >= 0.3) { const k = clamp((q.pfr - 0.2) / 0.2, -1, 1) * q.cv * 0.6; if (Math.abs(k) >= 0.1) { V = shiftRange(V, k); ex.push(who(o) + " raises " + pct(q.pfr) + " of hands, so the bot expects " + (k > 0 ? "a wider" : "a tighter") + " shoving range and calls " + (k > 0 ? "more" : "less") + "."); } }
+      c = brCall(V, pot, call, (allinBehind(st, hero) * 0.02 + callers * 0.06) * (pot + call));
+      ctx = o + " shoved for " + bb(last.amt) + ". Calling " + bb(call) + " needs " + pct(call / (pot + call)) + " equity against the hands " + o + " shoves from this seat at this depth, so call with about " + pct(rangePct(c)) + " of hands.";
+    }
     else if (t && !limped) {
       r = depthAdj(t.r, depth, "3bet"); c = depthAdj(t.c, depth, "call"); size = Math.min(STACK, Math.round((last.amt * (heroIP ? 3 : 4) + callers * last.amt) * 2) / 2);
-      if (depth < 14) { r = callShove(eh, st.eff(o)); c = ZERO; size = STACK; rl = "3-bet all-in"; depthNote = " At " + Math.round(depth) + " big blinds there is no room to call and see a flop: shove or fold."; }
+      if (depth < 20 && callers === 0) {
+        const O = seatRange(st, o), inv = st.contrib[hero], dead = pot - last.amt - inv;
+        const S = reshoveEq(O, last.amt, inv, dead, STACK, [eh, st.eff(o), Math.round(depth * 2), Math.round(last.amt * 4), inv, Math.round(dead * 4), rangePct(O).toFixed(3)].join("|")).S;
+        r = S; size = STACK; rl = "3-bet all-in";
+        if (depth < 14 && eh !== "BB") { c = ZERO; depthNote = " At " + Math.round(depth) + " big blinds there is no room to call and see a flop: shove or fold."; }
+        else { const cc = new Float32Array(169); for (let i = 0; i < 169; i++) cc[i] = Math.max(0, Math.min(c[i], 1 - S[i])); c = cc; depthNote = " At this depth a 3-bet commits you, so it goes all-in, with the shoving range worked out against " + o + "'s opening range" + (depth < 14 ? ". Closing the action in the big blind, you can also call and see a flop." : "."); }
+      }
+      else if (depth < 14) { r = callShove(eh, st.eff(o)); c = ZERO; size = STACK; rl = "3-bet all-in"; depthNote = " At " + Math.round(depth) + " big blinds there is no room to call and see a flop: shove or fold."; }
       else if (depth < 25 || size >= 0.4 * STACK) { size = STACK; rl = "3-bet all-in"; depthNote = " At this depth a 3-bet commits you, so it goes all-in."; }
       ctx = hero + " against a " + o + " raise: 3-bet about " + pct(rangePct(r)) + (rangePct(c) > 0.005 ? ", call about " + pct(rangePct(c)) + "." : ". From this seat the chart plays 3-bet or fold.");
       if (last.amt >= 4 * U && rangePct(c) > 0.005) ctx += " This raise is bigger than the " + bb(2.5 * U) + " the chart assumes, so drop the weakest calls.";
@@ -642,11 +730,21 @@ function recPre(st, hero, ci, cn) {
   } else if (nR === 2 && mine === 1 && R[0].seat === hero) {
     const b3 = R[1].seat, t = VS3[eh] && (VS3[eh][vs3Key(eh, st.eff(b3))] || VS3[eh].blinds || VS3[eh].ip);
     rl = "4-bet all-in"; size = STACK; title = hero + " vs " + b3 + " 3-bet";
-    if (t) { if (shove) { c = new Float32Array(169); for (let i = 0; i < 169; i++) c[i] = Math.min(1, t.r[i] + 0.4 * t.c[i]); } else { r = t.r; c = t.c; } }
+    if (shove) {
+      const call = Math.min(toCall, STACK - st.contrib[hero]), e3 = st.eff(b3), inv3 = b3 === "SB" ? 0.5 : b3 === "BB" ? 1 : 0, dead = pot - st.contrib[hero] - st.contrib[b3];
+      let V;
+      if (depth < 20) { const O = seatRange(st, hero); V = reshoveEq(O, R[0].amt, inv3, dead, STACK, [e3, eh, Math.round(depth * 2), Math.round(R[0].amt * 4), inv3, Math.round(dead * 4), rangePct(O).toFixed(3)].join("|")).S; }
+      else V = depthAdj((VS_OPEN[e3] && VS_OPEN[e3][eh] && VS_OPEN[e3][eh].r) || TIGHT3, depth, "3bet");
+      const q = PROF && PROF[b3];
+      if (q && q.cb3 >= 0.5 && (q.b3 <= 0.035 || q.b3 >= 0.15)) { const k = q.b3 <= 0.035 ? -0.9 * q.cb3 : 0.6 * q.cb3; V = shiftRange(V, k); ex.push(who(b3) + (k < 0 ? " almost never 3-bets (" + pct(q.b3) + "), so the bot expects a strong range and calls less." : " 3-bets " + pct(q.b3) + " of the time, so the bot expects a wider range and calls more.")); }
+      c = brCall(V, pot, call, (allinBehind(st, hero) * 0.02 + callers * 0.06) * (pot + call));
+    }
+    else if (t) { r = t.r; c = t.c; }
     else { r = PREMIUM; c = CALL3; }
+    if (shove) r = ZERO;
     if (!shove && depth > 70) { c = depthAdj(c, depth, "call"); rl = "4-bet"; size = Math.min(STACK, Math.round(last.amt * 2.3 * 2) / 2); depthNote = " With deep stacks the 4-bet is a normal raise instead of a shove, and you can call the 3-bet a little wider in position."; }
     else if (!shove && depth < 35) c = depthAdj(c, depth, "call");
-    ctx = shove ? b3 + " 3-bet all-in. Call with the hands you would have stacked off with anyway." : depth > 70 ? "Facing a 3-bet with " + bb(STACK) + " stacks, you have room to 4-bet smaller or call." : "Facing a 3-bet with " + bb(STACK) + " stacks, the 4-bet is a shove and the calling range is tight.";
+    ctx = shove ? b3 + " 3-bet all-in. Calling " + bb(Math.min(toCall, STACK - st.contrib[hero])) + " needs " + pct(Math.min(toCall, STACK - st.contrib[hero]) / (pot + Math.min(toCall, STACK - st.contrib[hero]))) + " equity against the hands " + b3 + " 3-bets all-in here, so call with about " + pct(rangeShare(c, seatRange(st, hero))) + " of the hands you opened." : depth > 70 ? "Facing a 3-bet with " + bb(STACK) + " stacks, you have room to 4-bet smaller or call." : "Facing a 3-bet with " + bb(STACK) + " stacks, the 4-bet is a shove and the calling range is tight.";
   } else if (nR === 2) {
     rl = "4-bet all-in"; size = STACK; title = "Cold vs raise and 3-bet";
     if (shove) c = COLD4; else r = COLD4;
@@ -654,9 +752,12 @@ function recPre(st, hero, ci, cn) {
   } else {
     const o = R[0].seat; title = hero + " vs 4-bet";
     c = R[1].seat === hero ? (VS4[st.eff(o)] || VS4.CO) : parseRange("KK+,AKs");
+    if (R[1].seat === hero && shove && nR === 3) {
+      const eo = st.eff(o), t4 = VS3[eo] && (VS3[eo][vs3Key(eo, eh)] || VS3[eo].blinds || VS3[eo].ip), call = Math.min(toCall, STACK - st.contrib[hero]);
+      if (t4) c = brCall(depthAdj(t4.r, depth, "3bet"), pot, call, (allinBehind(st, hero) * 0.02 + callers * 0.06) * (pot + call));
+    }
     ctx = "Facing a 4-bet with " + bb(STACK) + " stacks you are playing for stacks. Continue only with hands happy to get all the chips in.";
   }
-  const ex = [];
   if (PROF && !shove && depth >= 14) {
     if (nR === 0 && st.limpers === 0 && (eh === "CO" || eh === "BTN" || eh === "SB")) {
       const behind = st.order.slice(st.order.indexOf(hero) + 1).filter(p => !st.folded[p]); let sm = 0, cf = 0;
@@ -688,7 +789,7 @@ function recPre(st, hero, ci, cn) {
   const order = ["raise", "call", "fold"].sort((a, b) => f[b] - f[a]);
   const mix = ["raise", "call", "fold"].filter(a => f[a] > 0.005).map(a => (a === "raise" ? rl : a === "call" ? cl : "fold") + " " + pct(f[a])).join(", ");
   let why = ctx + " " + cn + " plays: " + mix + "." + depthNote;
-  if (!depthNote && (depth < 35 || depth > 70)) why += depth < 35 ? " Ranges are tightened for the shorter stack: small pairs and suited connectors lose value when there is less behind to win." : " Ranges are widened for the deeper stack: suited and paired hands gain value when there is more behind to win.";
+  if (!depthNote && !shove && (depth < 35 || depth > 70)) why += depth < 35 ? " Ranges are tightened for the shorter stack: small pairs and suited connectors lose value when there is less behind to win." : " Ranges are widened for the deeper stack: suited and paired hands gain value when there is more behind to win.";
   if (st.early(hero)) why += " This seat is earlier than any seat in the 6-max charts, so play a little tighter than shown.";
 
   if (U > 1) why += " With the straddle on, the straddle acts as the big blind: stacks are effectively half as deep and seats are treated by how many players act behind them, so these ranges are a rougher guide.";
@@ -705,7 +806,7 @@ function seatRange0(st, real) {
   const seat = st.eff(real), L = st.lines[real], R = st.raises, last = L[L.length - 1], lr = L.slice().reverse().find(x => x.t === "raise");
   if (lr) {
     let w;
-    if (lr.n === 1) w = st.raises[0].amt >= STACK - 0.01 && STACK / st.unit < 14 ? pushRange(seat) : openDepth(seat, lr.limpers > 0 || seat === "BB" || seat === "HBB" ? isoRange(seat) : RFI[seat] || isoRange(seat), STACK / st.unit);
+    if (lr.n === 1) w = st.raises[0].amt >= STACK - 0.01 && STACK / st.unit < 14 ? nashPush(seat, STACK / st.unit) : openDepth(seat, lr.limpers > 0 || seat === "BB" || seat === "HBB" ? isoRange(seat) : RFI[seat] || isoRange(seat), STACK / st.unit);
     else if (lr.n === 2) { const o = st.eff(R[0].seat); w = (VS_OPEN[seat] && VS_OPEN[seat][o] && VS_OPEN[seat][o].r) || TIGHT3; }
     else w = PREMIUM;
     if (last.t === "call") {
@@ -882,6 +983,7 @@ function applyBet(R, frac, street, isRaise, mw, pq) {
   }
   if (mw) { share *= 0.55; med *= 0.6; }
   if (pq && pq.ca >= 0.4) { if (pq.ag <= 0.8) share *= 1 - 0.5 * pq.ca; else if (pq.ag >= 2.2) share = Math.min(0.7, share * (1 + 0.4 * pq.ca)); }
+  if (pq && street === 2 && !isRaise && pq.crb >= 0.5 && pq.rb != null) share = clamp(share + (pq.rb - share) * 0.7 * pq.crb, 0.04, 0.7);   // river bets this player has shown down
   let vw = 0, pool = 0;
   for (let i = 0; i < R.n; i++) { if (q[i] <= vt) vw += R.w[i]; else if (q[i] > vt + band) pool += R.w[i]; }
   const m = pool > 0 ? Math.min(1, (vw * share) / (1 - share) / pool) : 0;
@@ -1121,6 +1223,7 @@ function analyzePost(hand, P) {
         fAdj = clamp((sm / k2) * 0.8, -0.2, 0.2); exFold = parts.join(", ");
         const q = PROF[bettor];
         if (q && q.ca >= 0.4 && bet > 0) betNote = q.ag <= 0.8 ? who(bettor) + " rarely bets or raises (" + q.nag + " actions seen), so the bot gives this bet more credit and folds more." : q.ag >= 2.2 ? who(bettor) + " bets and raises far more than they call, so the bot gives this bet less credit and continues lighter." : "";
+        if (q && s === 2 && bet > 0 && q.crb >= 0.5 && q.rb != null && (q.rb >= 0.45 || q.rb <= 0.15)) betNote = q.rb >= 0.45 ? who(bettor) + " has turned up with a bluff in " + pct(q.rb) + " of the river bets shown down, so the bot calls lighter." : who(bettor) + " has shown a strong hand in almost every river bet shown down, so the bot folds more of its bluff-catchers.";
       }
       return { fAdj, exFold, betNote, s, pot: potNow, toCall: bet - contrib[hs], behind: stack - contrib[hs], heroIP: alive[alive.length - 1] === hs,
         init: init === hs ? "H" : init && alive.indexOf(init) >= 0 && ord.indexOf(init) > ord.indexOf(hs) ? "V" : init && alive.indexOf(init) >= 0 ? "B" : null,
@@ -1785,7 +1888,7 @@ function pstats(p) {
 }
 function engineProfile(p) {
   const s = p.s, t = pstats(p), c = x => Math.round(Math.min(1, x) * 10) / 10, v = (x, d) => Math.round((x == null ? d : x) * 100) / 100;
-  return { vp: v(t.vpip, 0.27), cv: c(s.h / 30), pfr: v(t.pfr, 0.18), ftb: v(t.ftb, 0.45), cf: c(s.fb / 12), nfb: s.fb, ag: v(t.af, 1.5), ca: c((s.bets + s.calls) / 15), nag: s.bets + s.calls, fo: v(t.fo, 0.6), cfo: c(s.fo / 15), b3: v(t.b3, 0.07), cb3: c(s.op3 / 15) };
+  return { vp: v(t.vpip, 0.27), cv: c(s.h / 30), pfr: v(t.pfr, 0.18), ftb: v(t.ftb, 0.45), cf: c(s.fb / 12), nfb: s.fb, ag: v(t.af, 1.5), ca: c((s.bets + s.calls) / 15), nag: s.bets + s.calls, fo: v(t.fo, 0.6), cfo: c(s.fo / 15), b3: v(t.b3, 0.07), cb3: c(s.op3 / 15), rb: t.rb == null ? null : v(t.rb, 0.3), crb: c((s.rbv + s.rbb) / 6) };
 }
 function tagsOf(p) {
   const s = p.s, t = pstats(p), o = []; if (s.h < 8) return [["New · " + s.h + " hands", "n"]];
@@ -1810,6 +1913,8 @@ function exploitsFor(p) {   // what the bot is currently doing differently again
   if (q.cb3 >= 0.5 && q.b3 <= 0.035) o.push("Folds more to their 3-bets.");
   if (q.cb3 >= 0.5 && q.b3 >= 0.15) o.push("Continues wider against their 3-bets.");
   if (q.cfo >= 0.5 && q.fo >= 0.7) o.push("Opens wider when they are in the blinds (folds to " + P(q.fo) + " of opens).");
+  if (q.crb >= 0.5 && q.rb != null && q.rb >= 0.45) o.push("Calls their river bets lighter (bluffed " + P(q.rb) + " of the river bets shown down).");
+  if (q.crb >= 0.5 && q.rb != null && q.rb <= 0.15) o.push("Folds more to their river bets (they have shown a strong hand almost every time).");
   return o;
 }
 /* --- hand bookkeeping --- */
@@ -2129,6 +2234,7 @@ function botPanel(A) {
 }
 const waitTag = d => (d.solving ? '<span class="tag wait">Solving the river…</span>' : d.sv && (d.sv.fast === "run" || d.sv.brute === "run") ? '<span class="tag wait">Solving the ' + d.sv.street + "…</span>" : "");
 function recCard(d, id, done) {
+  if (d.pick && d.pick.hold && !done) return '<div class="vd fresh"><div class="vh"><span class="pill">Bot plays</span>' + waitTag(d) + '</div><p class="best">Thinking…</p><p class="note">The solver is working out this exact spot. The bot plays its answer as soon as it finishes' + (d.sv && d.sv.street === "flop" ? ", and the flop takes the longest" : "") + ".</p>" + svBox(d, true) + '<div class="chips"><button class="chip" data-a="botnow">Play the quick answer now</button></div></div>';
   if (d.pick && !done) {
     let h = '<div class="vd fresh' + (d.pick.exploit ? " exv" : "") + '"><div class="vh"><span class="pill">Bot plays</span>' + (d.pick.exploit ? '<span class="tag ex">Exploit</span>' : d.solver ? '<span class="tag">' + d.solverTag + "</span>" : waitTag(d)) + '</div><p class="best">' + esc(d.pick.label) + "</p>";
     if (d.pick.exploit) h += '<div class="exbox"><b>Exploit</b><ul>' + d.pick.reasons.map(x => "<li>" + esc(x) + "</li>").join("") + '</ul><p>Balanced play would be: <strong>' + esc(d.pick.balanced) + "</strong></p></div>";
@@ -2235,7 +2341,7 @@ function preCard(A) {
     } else {
       s += '<div class="step" id="now"><p class="lbl">' + (me ? (BOT.on ? "Record the bot's action" : "What you did") : (n.optional ? "Optional, helps the bot learn: " : "") + esc(nameAt(n.seat)) + (sesOn() ? " (" + n.seat + ")" : "") + " is next to act") + '</p><div class="chips">';
       const b = (t, l) => '<button class="chip" data-a="pact" data-t="' + t + '">' + l + "</button>";
-      if (me && n.d && n.d.rec) s += '<button class="chip go" data-a="dorec" data-s="pre">' + (BOT.on ? "✓ Done, the bot did this" : "✓ I did the best play") + "</button>";
+      if (me && n.d && n.d.rec && !(n.d.pick && n.d.pick.hold)) s += '<button class="chip go" data-a="dorec" data-s="pre">' + (BOT.on ? "✓ Done, the bot did this" : "✓ I did the best play") + "</button>";
       if (n.toCall > 0) s += b("fold", "Fold");
       s += b("call", n.toCall <= 0 ? "Check" : n.limpable ? (n.seat === "SB" && pre.unit === 1 ? "Complete " : "Limp ") + PE.bb(n.bet) : "Call " + PE.bb(n.toCall));
       s += b("raise", "Raise…");
@@ -2271,7 +2377,7 @@ function streetCard(S, post, isLast) {
     } else {
       s += '<div class="step" id="now"><p class="lbl">' + (me ? (BOT.on ? "Record the bot's action" : "What you did") : esc(nameAt(v)) + "'s action") + '</p><div class="chips">';
       const b = (t, l) => '<button class="chip" data-a="act" data-s="' + S.s + '" data-t="' + t + '">' + l + "</button>";
-      if (me && n.d && n.d.rec) s += '<button class="chip go" data-a="dorec" data-s="' + S.s + '">' + (BOT.on ? "✓ Done, the bot did this" : "✓ I did the best play") + "</button>";
+      if (me && n.d && n.d.rec && !(n.d.pick && n.d.pick.hold)) s += '<button class="chip go" data-a="dorec" data-s="' + S.s + '">' + (BOT.on ? "✓ Done, the bot did this" : "✓ I did the best play") + "</button>";
       const q = (f, l) => '<button class="chip" data-a="qbet" data-s="' + S.s + '" data-v="' + f + '">' + l + " " + PE.bb(r1(Math.min(n.stack, n.pot * f))) + "</button>";
       if (n.toCall <= 0) s += b("check", "Check") + (!me && n.behind > 0 ? q(0.5, "Bet ½ pot") + q(1, "Bet pot") : "") + (n.behind > 0 ? b("bet", me ? "Bet…" : "Other bet…") : "") + (!me && post.order.length > 2 ? '<button class="chip ghost" data-a="chkto">Everyone checks to ' + (sesOn() ? "the bot" : "me") + "</button>" : "");
       else s += b("fold", "Fold") + b("call", "Call " + PE.bb(Math.min(n.toCall, n.behind))) + (n.behind > n.toCall + 0.01 ? b("raise", "Raise…") : "");
@@ -2302,7 +2408,15 @@ function reviewTab() {
     let pend = null;
     if (A.pre.next && A.pre.next.d) pend = { d: A.pre.next.d, n: A.pre.next, pre: true, key: "pre" + A.pre.used };
     else if (A.post) { const S = A.post.streets[A.post.streets.length - 1]; if (S.next && S.next.d) pend = { d: S.next.d, n: S.next, pre: false, key: "p" + S.s + "-" + S.used }; }
-    if (pend) { if (BOT.rolls[pend.key] == null) BOT.rolls[pend.key] = Math.random(); pend.d.pick = botPick(pend.d, pend.n, pend.pre, BOT.rolls[pend.key]); exploitPick(pend); }
+    if (pend) {
+      if (BOT.rolls[pend.key] == null) BOT.rolls[pend.key] = Math.random(); pend.d.pick = botPick(pend.d, pend.n, pend.pre, BOT.rolls[pend.key]); exploitPick(pend);
+      const d = pend.d, slow = !d.pick.exploit && !d.solver && (d.solving || (d.sv && (d.sv.fast === "run" || d.sv.fast === "wait")));
+      if (slow) {   // the solver's answer is stronger than the quick model's, so the bot waits for it (up to a limit)
+        const tk = "t" + pend.key, lim = d.sv && d.sv.street === "flop" ? 90000 : 30000; if (BOT.rolls[tk] == null) BOT.rolls[tk] = Date.now();
+        const left = BOT.rolls[tk] + lim - Date.now();
+        if (left > 0 && !BOT.rolls["n" + pend.key]) { d.pick.hold = true; clearTimeout(BOT.holdT); BOT.holdT = setTimeout(renderSoon, left + 50); }
+      }
+    }
   }
   let s = '<div class="seg mode" role="group" aria-label="Mode"><button data-a="mode" data-v="study"' + (BOT.on ? "" : ' class="sel" aria-pressed="true"') + '>Study a hand</button><button data-a="mode" data-v="bot"' + (BOT.on ? ' class="sel" aria-pressed="true"' : "") + ">Bot mode</button></div>";
   if (BOT.on && !SES.s) return s + '<div class="banner"><span><b>Bot mode.</b> Set up the table, then enter the bot\'s cards and each player\'s action and play exactly what it says. Only use it where everyone at the table knows.</span></div>' + setupScreen() + (state.ui.toast ? '<p class="note" role="status">' + esc(state.ui.toast) + "</p>" : "");
@@ -3231,6 +3345,7 @@ const H = {
   },
   mode(v) { BOT.on = v === "bot"; BOT.rolls = {}; BOT.outcome = null; if (BOT.on && SES.s) sesNewHand(); else { state.hand = newHand(); state.example = false; state.ui = { pick: BOT.on ? null : "h0", rank: null, sizing: null, chart: null, toast: "" }; } },
   botwhy() { BOT.why = !BOT.why; },
+  botnow() { const p = state.A && pendingOf(state.A); if (p) BOT.rolls["n" + p.key] = true; },
   svrun(v) { const [mode, street, len] = v.split("|"), snap = state.A && state.A.post && state.A.post[street + "Solver"]; if (!snap) return; const key = svKey(street, mode, snap, +len); svStopped.delete(key); solved.delete(key); startJob(street, mode, snap, +len); },
   svstop(v) { const j = jobs[v]; if (j && v === "fast") svStopped.add(j.key); endJob(v); },
   botres(v) { BOT.outcome = v; },
