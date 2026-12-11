@@ -78,6 +78,7 @@ main{display:flex;flex-direction:column;gap:14px}
 .picker button.sel{background:linear-gradient(180deg,var(--gold2),var(--gold));color:var(--gold-ink);border-color:var(--gold)}
 .picker button:disabled{opacity:.22;cursor:default}
 .picker p{margin:0;font-size:13.5px;color:var(--muted)}
+.updbar{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:60;min-height:52px;border:0;border-radius:14px;background:linear-gradient(180deg,var(--gold2),var(--gold));color:var(--gold-ink);font:700 16px var(--font-body);box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .picker.deck{gap:5px;padding:10px}.picker .dk{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.picker .dk:nth-child(4){margin-bottom:6px}
 .picker.deck button{min-height:46px;padding:0;font:800 19px/1 var(--font-display);background:linear-gradient(160deg,var(--card),var(--card2));border:0;display:flex;align-items:center;justify-content:center;gap:1px}
 .picker.deck button i{font:400 17px/1 var(--font-body);font-style:normal}
@@ -2480,11 +2481,14 @@ function preCard(A) {
     } else {
       s += '<div class="step" id="now"><p class="lbl">' + (me ? (BOT.on ? "Record the bot's action" : "What you did") : (n.optional ? "Optional, helps the bot learn: " : "") + esc(nameAt(n.seat)) + (sesOn() ? " (" + n.seat + ")" : "") + " is next to act") + '</p><div class="chips">';
       const b = (t, l) => '<button class="chip" data-a="pact" data-t="' + t + '">' + l + "</button>";
+      if (me && BOT.on && n.d && n.d.rec) s += n.d.pick && n.d.pick.hold ? '<button class="chip go" disabled>Thinking…</button>' : '<button class="chip go" data-a="dorec" data-s="pre">✓ Done, the bot did this</button>';   // you always play the bot's choice, so that is the only button
+      else {
       if (me && n.d && n.d.rec && !(n.d.pick && n.d.pick.hold)) s += '<button class="chip go" data-a="dorec" data-s="pre">' + (BOT.on ? "✓ Done, the bot did this" : "✓ I did the best play") + "</button>";
       if (n.toCall > 0) s += b("fold", "Fold");
-      s += b("call", n.toCall <= 0 ? "Check" : n.limpable ? (n.seat === "SB" && pre.unit === 1 ? "Complete " : "Limp ") + PE.bb(n.bet) : "Call " + PE.bb(n.toCall));
+      s += b("call", n.toCall <= 0 ? (me ? "Check" : '<span role="img" aria-label="Check">✅</span>') : n.limpable ? (n.seat === "SB" && pre.unit === 1 ? "Complete " : "Limp ") + PE.bb(n.bet) : "Call " + PE.bb(n.toCall));
       s += b("raise", "Raise…");
       if (!me) s += '<button class="chip ghost" data-a="skip">' + (n.heroPending ? "Folds to me" : "Everyone else folds") + "</button>";
+      }
       s += "</div></div>";
     }
   }
@@ -2516,10 +2520,13 @@ function streetCard(S, post, isLast) {
     } else {
       s += '<div class="step" id="now"><p class="lbl">' + (me ? (BOT.on ? "Record the bot's action" : "What you did") : esc(nameAt(v)) + "'s action") + '</p><div class="chips">';
       const b = (t, l) => '<button class="chip" data-a="act" data-s="' + S.s + '" data-t="' + t + '">' + l + "</button>";
+      if (me && BOT.on && n.d && n.d.rec) s += n.d.pick && n.d.pick.hold ? '<button class="chip go" disabled>Thinking…</button>' : '<button class="chip go" data-a="dorec" data-s="' + S.s + '">✓ Done, the bot did this</button>';   // you always play the bot's choice, so that is the only button
+      else {
       if (me && n.d && n.d.rec && !(n.d.pick && n.d.pick.hold)) s += '<button class="chip go" data-a="dorec" data-s="' + S.s + '">' + (BOT.on ? "✓ Done, the bot did this" : "✓ I did the best play") + "</button>";
       const q = (f, l) => '<button class="chip" data-a="qbet" data-s="' + S.s + '" data-v="' + f + '">' + l + " " + PE.bb(r1(Math.min(n.stack, n.pot * f))) + "</button>";
-      if (n.toCall <= 0) s += b("check", "Check") + (!me && n.behind > 0 ? q(0.33, "Bet ⅓") + q(0.5, "Bet ½") + q(0.66, "Bet ⅔") + q(1, "Bet pot") : "") + (n.behind > 0 ? b("bet", me ? "Bet…" : "Other bet…") : "") + (!me && post.order.length > 2 ? '<button class="chip ghost" data-a="chkto">Everyone checks to ' + (sesOn() ? "the bot" : "me") + "</button>" : "");
+      if (n.toCall <= 0) s += b("check", me ? "Check" : '<span role="img" aria-label="Check">✅</span>') + (!me && n.behind > 0 ? q(0.33, "Bet ⅓") + q(0.5, "Bet ½") + q(0.66, "Bet ⅔") + q(1, "Bet pot") : "") + (n.behind > 0 ? b("bet", me ? "Bet…" : "Other bet…") : "") + (!me && post.order.length > 2 ? '<button class="chip ghost" data-a="chkto">Everyone checks to ' + (sesOn() ? "the bot" : "me") + "</button>" : "");
       else s += b("fold", "Fold") + b("call", "Call " + PE.bb(Math.min(n.toCall, n.behind))) + (!me && n.behind > n.toCall + 0.01 ? '<button class="chip" data-a="qraise" data-s="' + S.s + '">Raise 3x ' + PE.bb(r1(Math.min(n.stack, n.theirs * 3))) + "</button>" : "") + (n.behind > n.toCall + 0.01 ? b("raise", me ? "Raise…" : "Other raise…") : "");
+      }
       s += "</div></div>";
     }
   }
@@ -3699,7 +3706,14 @@ if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
 </script>
 <script>
 /* offline support once installed; does nothing inside other viewers */
-if ("serviceWorker" in navigator && location.protocol === "https:") { window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); }); }
+if ("serviceWorker" in navigator && location.protocol === "https:") {   // looks for a new version each time the app comes back on screen and offers it with one tap
+  const had = !!navigator.serviceWorker.controller;
+  window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => { document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); }); }).catch(() => {}); });
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!had || document.querySelector(".updbar")) return;
+    const b = document.createElement("button"); b.className = "updbar"; b.textContent = "A new version is ready. Tap to load it."; b.addEventListener("click", () => location.reload()); document.body.appendChild(b);
+  });
+}
 </script>
 </body>
 </html>
