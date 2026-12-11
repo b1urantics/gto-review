@@ -3240,7 +3240,11 @@ const CardEye = (() => {
    before anything is filled in. Nothing from the camera is saved or sent anywhere. */
 const CAMICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 const CAM = { locked: [], el: null, video: null, stream: null, slots: [], where: "", stage: "live", hist: [], reads: [], sel: 0, rank: null, msg: "", busy: false, timer: 0, work: null, mode: "scan", light: false };
-function scanBtn() { return ""; }   // the whole-card photo scan is retired: peeking at lifted corners is the only camera reader now
+function scanBtn(group, where) {   // board and shown cards: the same live corner reader as the peek, one card after another (the old photo scan is retired)
+  if (sesOn() && group.includes("h0")) return "";   // the bot's own cards have the peek button
+  const empty = group.filter(s => getCard(s) == null); if (!empty.length) return "";
+  return '<button class="chip scan" data-a="board" data-v="' + esc(empty.join(",")) + '" data-w="' + esc(where || "the cards") + '">' + CAMICON + "<span>Read " + esc(where || "the cards") + " with the camera</span></button>";
+}
 function peekBtn(group) {   // the bot's own hand in a bot session: read it from lifted corners so nobody else at the table sees it
   if (!sesOn()) return "";
   const empty = group.filter(s => getCard(s) == null); if (!empty.length) return "";
@@ -3268,7 +3272,7 @@ function camDraw() {
   let p = "";
   if (C.stage === "live" && C.mode === "peek") {
     const got = C.locked.length;
-    p = '<p class="camh">' + (C.msg ? esc(C.msg) : got ? "Got " + (got === 1 ? "one" : got) + ". " + (got < n ? "Now lift the other card's corner." : "") : "Hold the phone a few inches above the bot's cards. Lift the corner of one or both cards so the number and suit face the box.") + '</p><p class="camh small">It reads the small corner, so the cards can stay low and covered. Pictures stay on this phone and are never saved.</p>';
+    p = '<p class="camh">' + (C.msg ? esc(C.msg) : got ? (C.board ? "Read " + got + " of " + n + ". " + (got < n ? "Move the box to the next card's corner." : "") : "Got " + (got === 1 ? "one" : got) + ". " + (got < n ? "Now lift the other card's corner." : "")) : C.board ? "Hold the phone a few inches above the " + (n === 1 ? "card. Put its corner, the number and suit, in the box." : "cards and put one corner, the number and suit, in the box. Move from card to card; each one stays read once it's in.") : "Hold the phone a few inches above the bot's cards. Lift the corner of one or both cards so the number and suit face the box.") + '</p><p class="camh small">' + (C.board ? "It reads the small corner. You can do the cards in any order." : "It reads the small corner, so the cards can stay low and covered.") + " Pictures stay on this phone and are never saved.</p>";
     p += '<div class="rowbtns"><button class="btn" data-c="now">Read now</button>' + (C.torch ? '<button class="btn alt" data-c="light">' + (C.light ? "Light off" : "Light on") + "</button>" : "") + "</div>";
   } else if (C.stage === "live") {
     const got = C.slots.map((_, i) => camLock(i)).filter(Boolean).length;
@@ -3294,7 +3298,7 @@ function camDraw() {
     p = '<p class="camh">' + esc(C.msg) + '</p><div class="rowbtns"><button class="btn" data-c="again">Try again</button><button class="btn alt" data-c="close">Pick them by hand</button></div>';
   }
   const panel = C.el.querySelector(".campanel"); panel.innerHTML = p; panel.className = "campanel" + (C.stage === "check" ? " sheet" : "");
-  C.el.querySelector(".camtitle").textContent = (C.stage === "check" ? "Check " : C.mode === "peek" ? "Peek at " : "Scan ") + C.where;
+  C.el.querySelector(".camtitle").textContent = (C.stage === "check" ? "Check " : C.mode === "peek" ? (C.board ? "Read " : "Peek at ") : "Scan ") + C.where;
   C.el.classList.toggle("peek", C.mode === "peek");
 }
 function camUsed() { const u = usedCards(); for (const s of CAM.slots) { const c = getCard(s); if (c != null) u.delete(c); } return u; }
@@ -3393,7 +3397,7 @@ function camStop() { const C = CAM; camOverlay(null); clearTimeout(C.timer); C.t
 function camClose() { camStop(); if (CAM.el) CAM.el.remove(); CAM.el = null; CAM.video = null; document.documentElement.classList.remove("camopen"); }
 function camOpen(slots, where, mode) {
   if (CAM.el) camClose();
-  CAM.mode = mode || "scan"; CAM.light = false; CAM.torch = false; CAM.slots = slots; CAM.where = where || "cards"; CAM.reads = []; CAM.sel = 0; CAM.rank = null;
+  CAM.board = mode === "board"; CAM.mode = mode === "board" ? "peek" : mode || "scan"; CAM.light = false; CAM.torch = false; CAM.slots = slots; CAM.where = where || "cards"; CAM.reads = []; CAM.sel = 0; CAM.rank = null;
   const el = document.createElement("div"); el.className = "cam"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Read cards with the camera");
   el.innerHTML = '<video playsinline muted autoplay></video><div class="cgs"></div><div class="camtop"><b class="camtitle"></b><button class="camx" data-c="close" aria-label="Close the camera">✕</button></div><canvas class="camov" aria-hidden="true"></canvas><div class="campanel"></div>';
   document.body.appendChild(el); document.documentElement.classList.add("camopen");
@@ -3445,7 +3449,7 @@ function camClick(ev) {
 }
 document.addEventListener("visibilitychange", () => { if (!CAM.el) return; if (document.hidden) camStop(); else if (CAM.stage === "live") camStart(); });
 window.addEventListener("resize", () => { if (CAM.el) camDraw(); });
-const CAMH = { scan(v, el) { camOpen(String(v).split(",").filter(Boolean), el.dataset.w || "cards"); }, peek(v) { camOpen(String(v).split(",").filter(Boolean), "the bot's cards", "peek"); } };
+const CAMH = { scan(v, el) { camOpen(String(v).split(",").filter(Boolean), el.dataset.w || "cards"); }, peek(v) { camOpen(String(v).split(",").filter(Boolean), "the bot's cards", "peek"); }, board(v, el) { camOpen(String(v).split(",").filter(Boolean), el.dataset.w || "the cards", "board"); } };
 
 /* ---------- actions ---------- */
 function clearActs(from) { for (let s = from; s < 3; s++) state.hand.streets[s].acts = []; }
