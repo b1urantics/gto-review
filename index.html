@@ -78,6 +78,9 @@ main{display:flex;flex-direction:column;gap:14px}
 .picker button.sel{background:linear-gradient(180deg,var(--gold2),var(--gold));color:var(--gold-ink);border-color:var(--gold)}
 .picker button:disabled{opacity:.22;cursor:default}
 .picker p{margin:0;font-size:13.5px;color:var(--muted)}
+.picker.deck{gap:5px;padding:10px}.picker .dk{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.picker .dk:nth-child(4){margin-bottom:6px}
+.picker.deck button{min-height:46px;padding:0;font:800 19px/1 var(--font-display);background:linear-gradient(160deg,var(--card),var(--card2));border:0;display:flex;align-items:center;justify-content:center;gap:1px}
+.picker.deck button i{font:400 17px/1 var(--font-body);font-style:normal}
 .step{display:flex;flex-direction:column;scroll-margin:calc(120px + env(safe-area-inset-top,0px))}
 .note{font-size:14.5px;color:var(--muted);margin:0}
 .ctx{font-size:15px;margin:0;color:var(--muted)}
@@ -1787,6 +1790,7 @@ function slotBtn(slot) {
 }
 function staticCard(c) { return '<span class="pc static ' + SCLS[c & 3] + '">' + cardFace(c) + "</span>"; }
 function picker(slot) {
+  if (/^(f|t|r|ro:|sd:)/.test(slot)) return deckPicker(slot);
   if (!groupOf(slot) || groupOf(slot).indexOf(state.ui.pick) < 0) return "";
   const used = usedCards(state.ui.pick), rk = state.ui.rank;
   let h = '<div class="picker"><div class="rk">';
@@ -1794,6 +1798,16 @@ function picker(slot) {
   h += '</div><div class="st">';
   for (let s = 0; s < 4; s++) h += '<button class="' + SCLS[s] + '" data-a="suit" data-v="' + s + '" aria-label="' + SNAME[s] + '"' + (rk == null || used.has(rk * 4 + s) ? " disabled" : "") + ">" + SYM[s] + "</button>";
   return h + "</div><p>" + (rk == null ? "Pick a rank, then a suit." : "Now pick the suit.") + "</p></div>";
+}
+function deckPicker(slot) {   // board and shown cards: the whole deck on screen, one tap per card, then on to the next empty spot
+  const g = groupOf(slot); if (!g) return "";
+  const target = g.indexOf(state.ui.pick) >= 0 ? state.ui.pick : state.ui.pick == null ? g.find(x => getCard(x) == null) : null; if (!target) return "";
+  const used = usedCards(target), left = g.filter(x => getCard(x) == null && x !== target).length + 1;
+  let h = '<div class="picker deck" role="group" aria-label="Tap the card">';
+  for (const ranks of [[12, 11, 10, 9, 8, 7, 6], [5, 4, 3, 2, 1, 0]]) for (let st = 0; st < 4; st++) {
+    h += '<div class="dk">'; for (const r of ranks) { const c = r * 4 + st; h += '<button class="' + SCLS[st] + '" data-a="deck" data-slot="' + target + '" data-v="' + c + '" aria-label="' + (RANKS[r] === "T" ? "10" : RANKS[r]) + " of " + SNAME[st] + '"' + (used.has(c) ? " disabled" : "") + ">" + (RANKS[r] === "T" ? "10" : RANKS[r]) + "<i>" + SYM[st] + "</i></button>"; } h += "</div>";
+  }
+  return h + "<p>" + (getCard(target) != null ? "Tap the right card to change it." : "Tap the card." + (left > 1 ? " " + left + " to go." : g.length > 1 ? " Last one." : "")) + "</p></div>";
 }
 function grid(r, c, heroCi, clickable) {
   let h = '<div class="grid">';
@@ -3240,11 +3254,7 @@ const CardEye = (() => {
    before anything is filled in. Nothing from the camera is saved or sent anywhere. */
 const CAMICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 const CAM = { locked: [], el: null, video: null, stream: null, slots: [], where: "", stage: "live", hist: [], reads: [], sel: 0, rank: null, msg: "", busy: false, timer: 0, work: null, mode: "scan", light: false };
-function scanBtn(group, where) {   // board and shown cards: the same live corner reader as the peek, one card after another (the old photo scan is retired)
-  if (sesOn() && group.includes("h0")) return "";   // the bot's own cards have the peek button
-  const empty = group.filter(s => getCard(s) == null); if (!empty.length) return "";
-  return '<button class="chip scan" data-a="board" data-v="' + esc(empty.join(",")) + '" data-w="' + esc(where || "the cards") + '">' + CAMICON + "<span>Read " + esc(where || "the cards") + " with the camera</span></button>";
-}
+function scanBtn() { return ""; }   // board cards go in by hand with the one-tap deck; the camera only peeks at the bot's own cards
 function peekBtn(group) {   // the bot's own hand in a bot session: read it from lifted corners so nobody else at the table sees it
   if (!sesOn()) return "";
   const empty = group.filter(s => getCard(s) == null); if (!empty.length) return "";
@@ -3479,6 +3489,11 @@ const H = {
   straddle(v) { if ((state.hand.straddle || "") !== v) { state.hand.straddle = v || null; state.hand.pre = { acts: [] }; clearActs(0); state.ui.sizing = null; touch(); } },
   pick(v, el) { const slot = el.dataset.slot; state.ui.pick = state.ui.pick === slot ? null : slot; state.ui.rank = null; },
   rank(v) { state.ui.rank = +v; },
+  deck(v, el) {   // one tap puts the card in and moves to the next empty spot
+    const slot = el.dataset.slot; if (!slot) return;
+    setCard(slot, +v); state.ui.rank = null; state.ui.fresh = slot; state.ui.follow = true; touch();
+    const next = groupOf(slot).find(x => getCard(x) == null); state.ui.pick = next || null;
+  },
   suit(v) {
     const slot = state.ui.pick; if (!slot || state.ui.rank == null) return;
     setCard(slot, state.ui.rank * 4 + +v); state.ui.rank = null; state.ui.fresh = slot; state.ui.follow = true; touch();
