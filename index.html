@@ -283,6 +283,32 @@ textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:v
 .svbox .note{font-size:13.5px}
 .svbox .chip{min-height:44px}
 
+/* camera card reading (bot mode) */
+html.camopen,html.camopen body{overflow:hidden}
+.chip.scan{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;margin-top:2px}
+.cam{position:fixed;inset:0;z-index:100;background:#000;color:#fff;overscroll-behavior:contain;touch-action:manipulation}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam .cgs{position:absolute;inset:0;pointer-events:none}
+.cam .cg{position:absolute;border:2.5px dashed rgba(255,255,255,.9);border-radius:12px;box-shadow:0 0 0 1px rgba(0,0,0,.35),inset 0 0 0 1px rgba(0,0,0,.3);transition:border-color .2s}
+.cam .cg span{position:absolute;left:50%;bottom:-36px;transform:translateX(-50%);white-space:nowrap;background:rgba(0,0,0,.62);border-radius:999px;padding:4px 12px;font:600 15px var(--font-body)}
+.cam .cg.ok{border:3px solid var(--call)}
+.cam .cg.ok span{background:var(--call);color:#04140d;font-weight:700}
+.camtop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(env(safe-area-inset-top,0px) + 8px) 14px 12px;background:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,0))}
+.camtop b{font:800 23px/1.1 var(--font-display);letter-spacing:.02em;text-transform:uppercase}
+.camx{flex:none;width:48px;height:48px;border-radius:999px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.45);font-size:20px}
+.campanel{position:absolute;left:0;right:0;bottom:0;padding:28px 16px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.82) 28%);display:flex;flex-direction:column;gap:10px}
+.campanel.sheet{background:var(--surface);border-radius:22px 22px 0 0;border-top:1px solid var(--line);max-height:84vh;overflow:auto;color:var(--ink);padding-top:18px}
+.campanel .btn.alt{color:#fff}
+.campanel.sheet .btn.alt{color:var(--ink)}
+.camh{margin:0;font-size:15px;text-align:center}
+.camh.small{font-size:13.5px;color:var(--muted)}
+.campanel:not(.sheet) .camh.small{color:rgba(255,255,255,.7)}
+.camcards{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.camcards .pc{width:64px;height:90px;font-size:38px}
+.pc .q{font:600 30px var(--font-body);color:var(--gold)}
+.pc.dup{outline:2.5px solid var(--raise);outline-offset:3px}
+.picker .st button.on{box-shadow:0 0 0 3px var(--gold)}
+.campanel .link{align-self:center}
 </style>
 </head>
 <body>
@@ -1942,12 +1968,12 @@ function sesEndPanel(A) {
   else if (!info.showdown) s += '<p class="ctx">Everyone else folded. The bot wins the pot.</p>';
   else {
     const kb = knownBoard(A);
-    if (kb < 5) { s += '<p class="lbl" style="margin:0">Run out the rest of the board</p><div class="slots">'; BS.forEach((bslot, i) => { const c = getCard(bslot); s += i < kb ? (c != null ? staticCard(c) : "") : slotBtn("ro:" + bslot); }); s += "</div>" + picker("ro:" + BS[kb]) + '<p class="note">Optional. With all five board cards and both of a player\'s cards, the winner is worked out for you and the hand is added to their profile.</p>'; }
+    if (kb < 5) { s += '<p class="lbl" style="margin:0">Run out the rest of the board</p><div class="slots">'; BS.forEach((bslot, i) => { const c = getCard(bslot); s += i < kb ? (c != null ? staticCard(c) : "") : slotBtn("ro:" + bslot); }); s += "</div>" + scanBtn(BS.slice(kb).map(x => "ro:" + x), "the rest of the board") + picker("ro:" + BS[kb]) + '<p class="note">Optional. With all five board cards and both of a player\'s cards, the winner is worked out for you and the hand is added to their profile.</p>'; }
     s += '<p class="lbl" style="margin:0">Showdown: what did each player show?</p>';
     for (const pos of info.opp) {
       const e = SES.sd[pos] || {}, nm = nameAt(pos);
       s += '<div class="sdrow"><b>' + esc(nm) + "</b><div class=\"chips\">" + [["two", "Both cards"], ["one", "One card"], ["muck", "Didn't show"]].map(o => '<button class="chip' + (e.mode === o[0] ? " sel" : "") + '" data-a="sdm" data-v="' + pos + ":" + o[0] + '">' + o[1] + "</button>").join("") + "</div>";
-      if (e.mode === "two" || e.mode === "one") s += '<div class="slots">' + slotBtn("sd:" + pos + ":0") + (e.mode === "two" ? slotBtn("sd:" + pos + ":1") : "") + "</div>" + picker("sd:" + pos + ":0");
+      if (e.mode === "two" || e.mode === "one") s += '<div class="slots">' + slotBtn("sd:" + pos + ":0") + (e.mode === "two" ? slotBtn("sd:" + pos + ":1") : "") + "</div>" + scanBtn(e.mode === "two" ? ["sd:" + pos + ":0", "sd:" + pos + ":1"] : ["sd:" + pos + ":0"], nm + "'s cards") + picker("sd:" + pos + ":0");
       s += "</div>";
     }
     if (info.auto) s += '<p class="ctx">From the cards shown: <b>' + info.winners.map(nameAt).map(esc).join(" and ") + "</b> " + (info.winners.length > 1 ? "split the pot." : "wins the pot.") + "</p>";
@@ -2154,7 +2180,7 @@ function setupCard() {
   for (let n = 2; n <= 9; n++) s += '<button data-a="players" data-v="' + n + '"' + (np === n ? ' class="sel" aria-pressed="true"' : "") + ">" + n + "</button>";
   s += '</div></div><div' + (sesOn() ? " hidden" : "") + '><p class="lbl">Your seat</p><div class="seg" style="grid-template-columns:repeat(' + (np <= 6 ? np : Math.ceil(np / 2)) + ',1fr)">';
   for (const p of ST) s += '<button data-a="pos" data-v="' + p + '"' + (h.heroPos === p ? ' class="sel" aria-pressed="true"' : "") + ">" + p + "</button>";
-  s += '</div></div><div><p class="lbl">' + (sesOn() ? "Bot's cards" : "Your cards") + '</p><div class="slots">' + slotBtn("h0") + slotBtn("h1") + (both ? '<span class="handname">' + PE.className(PE.classIdx(h.cards[0], h.cards[1])) + "</span>" : "") + "</div></div>" + picker("h0");
+  s += '</div></div><div><p class="lbl">' + (sesOn() ? "Bot's cards" : "Your cards") + '</p><div class="slots">' + slotBtn("h0") + slotBtn("h1") + (both ? '<span class="handname">' + PE.className(PE.classIdx(h.cards[0], h.cards[1])) + "</span>" : "") + "</div>" + scanBtn(["h0", "h1"], sesOn() ? "the bot's cards" : "your cards") + "</div>" + picker("h0");
   if (np < 4) h.straddle = null;
   if (np >= 4) s += '<div><p class="lbl">Straddle ($1.00)</p><div class="chips">';
   if (np >= 4)
@@ -2224,7 +2250,7 @@ function streetCard(S, post, isLast) {
   let slots = "";
   for (let k = 0; k < S.s; k++) for (const c of state.hand.streets[k].cards) if (c != null) slots += staticCard(c);
   if (S.s === 0) slots += slotBtn("f0") + slotBtn("f1") + slotBtn("f2"); else slots += slotBtn(names[S.s] + "0");
-  s += '<div class="slots">' + slots + "</div>" + picker(names[S.s] + "0");
+  s += '<div class="slots">' + slots + "</div>" + scanBtn(S.s === 0 ? ["f0", "f1", "f2"] : [names[S.s] + "0"], ["the flop", "the turn", "the river"][S.s]) + picker(names[S.s] + "0");
   if (!S.ready) return s + '<p class="note" id="now">' + (S.s === 0 ? "Add the three flop cards." : "Add the " + S.name.toLowerCase() + " card.") + "</p></section>";
   s += '<p class="ctx">' + esc(S.texture.text) + ". You have <b>" + esc(S.desc.text) + "</b>.</p>";
   if (S.log.length) {
@@ -2501,6 +2527,451 @@ function render() {
   state.ui.fresh = null;
 }
 
+/* ---------- CardEye: reads a playing card's corner from a camera picture, entirely on this phone ----------
+   1. Finds the white card against the table, straightens it, and turns it upright if it lies sideways.
+   2. Looks in the top-left corner (and the bottom-right one, turned around) for the rank and the suit under it.
+   3. Compares each shape with built-in letter and suit shapes, plus any it has learned from your own deck.
+   No picture is kept or sent anywhere; only small 16x24 shape grids of confirmed cards are saved on this device. */
+const CardEye = (() => {
+  const RW = 16, RH = 24, SW = 18, SH = 18, LKEY = "gto-cardeye", KEEP = 6;
+  const RANK_TXT = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
+  const FONTS = ["Georgia", '"Times New Roman"', "Baskerville", "Didot", "Palatino", '"Helvetica Neue"', "Arial", "Futura", '"Avenir Next Condensed"', '"Courier New"', '"American Typewriter"', "serif", "sans-serif"];
+  let base = null, learned = { r: {}, s: {} };
+  try { const o = JSON.parse(localStorage.getItem(LKEY) || "null"); if (o && o.r && o.s) learned = o; } catch (e) { /* nothing learned yet */ }
+
+  /* ---- small image tools ---- */
+  function label(mask, w, h, conn8) {
+    const lab = new Int32Array(w * h), comps = [], stack = new Int32Array(w * h);
+    let n = 0;
+    for (let i = 0; i < w * h; i++) {
+      if (!mask[i] || lab[i]) continue;
+      n++; let sp = 0; stack[sp++] = i; lab[i] = n;
+      const c = { id: n, n: 0, x0: w, y0: h, x1: -1, y1: -1 };
+      while (sp) {
+        const p = stack[--sp], x = p % w, y = (p / w) | 0;
+        c.n++; if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
+        for (let dy = -1; dy <= 1; dy++) {
+          const yy = y + dy; if (yy < 0 || yy >= h) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            if ((!dx && !dy) || (!conn8 && dx && dy)) continue;
+            const xx = x + dx; if (xx < 0 || xx >= w) continue;
+            const q = yy * w + xx; if (mask[q] && !lab[q]) { lab[q] = n; stack[sp++] = q; }
+          }
+        }
+      }
+      comps.push(c);
+    }
+    return { lab, comps };
+  }
+  function otsu(v) {
+    const hist = new Float64Array(256); for (let i = 0; i < v.length; i++) hist[v[i]]++;
+    let sum = 0; for (let t = 0; t < 256; t++) sum += t * hist[t];
+    let wB = 0, sB = 0, best = 0, th = 128; const N = v.length;
+    for (let t = 0; t < 256; t++) {
+      wB += hist[t]; if (!wB) continue; const wF = N - wB; if (!wF) break;
+      sB += t * hist[t]; const mB = sB / wB, mF = (sum - sB) / wF, b = wB * wF * (mB - mF) * (mB - mF);
+      if (b > best) { best = b; th = t; }
+    }
+    return th;
+  }
+  function rotate(img, a) {   // rotate the picture by angle a (radians) around its centre, white where nothing was
+    const { width: w, height: h, data: s } = img, d = new Uint8ClampedArray(w * h * 4), cx = (w - 1) / 2, cy = (h - 1) / 2, c = Math.cos(a), sn = Math.sin(a);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const sx = Math.round(cx + (x - cx) * c - (y - cy) * sn), sy = Math.round(cy + (x - cx) * sn + (y - cy) * c), o = (y * w + x) * 4;
+      if (sx < 0 || sy < 0 || sx >= w || sy >= h) { d[o + 3] = 255; continue; }
+      const p = (sy * w + sx) * 4; d[o] = s[p]; d[o + 1] = s[p + 1]; d[o + 2] = s[p + 2]; d[o + 3] = 255;
+    }
+    return { width: w, height: h, data: d };
+  }
+  function turn90(img) {   // quarter turn, so a card lying sideways stands up
+    const { width: w, height: h, data: s } = img, d = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = (y * w + x) * 4, o = (x * h + (h - 1 - y)) * 4; d[o] = s[p]; d[o + 1] = s[p + 1]; d[o + 2] = s[p + 2]; d[o + 3] = 255; }
+    return { width: h, height: w, data: d };
+  }
+  function blur(g, W, H) {
+    const o = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let s = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const k = dx || dy ? 1 : 2; s += g[yy * W + xx] * k; n += k; }
+      o[y * W + x] = s / n;
+    }
+    return o;
+  }
+  function toGrid(test, x0, y0, bw, bh, GW, GH) {
+    const g = new Float32Array(GW * GH), K = 4;
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+      let s = 0;
+      for (let b = 0; b < K; b++) for (let a = 0; a < K; a++) if (test(Math.floor(x0 + (i + (a + 0.5) / K) * bw / GW), Math.floor(y0 + (j + (b + 0.5) / K) * bh / GH))) s++;
+      g[j * GW + i] = s / (K * K);
+    }
+    return blur(g, GW, GH);
+  }
+  function dist(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; }
+  const pack = g => { let s = ""; for (let i = 0; i < g.length; i++) s += String.fromCharCode(Math.round(g[i] * 15) + 65); return s; };
+  const unpack = s => { const g = new Float32Array(s.length); for (let i = 0; i < s.length; i++) g[i] = (s.charCodeAt(i) - 65) / 15; return g; };
+
+  /* ---- built-in shapes, drawn once with the phone's own fonts ---- */
+  function suitPath(ctx, s, v) {   // s: 0 spade, 1 heart, 2 diamond, 3 club; v: small style changes
+    ctx.beginPath();
+    if (s === 1) { const k = v ? 6 : 0; ctx.moveTo(50, 96); ctx.bezierCurveTo(22, 72 - k, 2, 52, 4, 30); ctx.bezierCurveTo(6, 8, 32, 0, 50, 22 + k); ctx.bezierCurveTo(68, 0, 94, 8, 96, 30); ctx.bezierCurveTo(98, 52, 78, 72 - k, 50, 96); }
+    else if (s === 2) { if (v) { ctx.moveTo(50, 2); ctx.quadraticCurveTo(66, 34, 86, 50); ctx.quadraticCurveTo(66, 66, 50, 98); ctx.quadraticCurveTo(34, 66, 14, 50); ctx.quadraticCurveTo(34, 34, 50, 2); } else { ctx.moveTo(50, 2); ctx.lineTo(88, 50); ctx.lineTo(50, 98); ctx.lineTo(12, 50); } }
+    else if (s === 0) { ctx.moveTo(50, 2); ctx.bezierCurveTo(78, 30, 98, 46, 96, 64); ctx.bezierCurveTo(94, 84, 70, 88, 54, 72); ctx.lineTo(v ? 66 : 62, 98); ctx.lineTo(v ? 34 : 38, 98); ctx.lineTo(46, 72); ctx.bezierCurveTo(30, 88, 6, 84, 4, 64); ctx.bezierCurveTo(2, 46, 22, 30, 50, 2); }
+    else { const r = v ? 20 : 22; ctx.arc(50, 25, r, 0, 7); ctx.moveTo(50 - 24 + r, 62); ctx.arc(26, 62, r, 0, 7); ctx.moveTo(74 + r, 62); ctx.arc(74, 62, r, 0, 7); ctx.moveTo(50, 40); ctx.lineTo(64, 98); ctx.lineTo(36, 98); ctx.closePath(); ctx.rect(40, 30, 20, 34); }
+    ctx.fill();
+  }
+  function glyph(ctx, S, GW, GH) {
+    const d = ctx.getImageData(0, 0, S, S).data, m = new Uint8Array(S * S);
+    let x0 = S, y0 = S, x1 = -1, y1 = -1;
+    for (let i = 0; i < S * S; i++) if (d[i * 4] < 140) { m[i] = 1; const x = i % S, y = (i / S) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return null;
+    return { g: toGrid((x, y) => m[y * S + x] === 1, x0, y0, x1 - x0 + 1, y1 - y0 + 1, GW, GH), ar: (x1 - x0 + 1) / (y1 - y0 + 1) };
+  }
+  function buildBase() {
+    if (base) return base;
+    const S = 110, cv = document.createElement("canvas"); cv.width = cv.height = S;
+    const ctx = cv.getContext("2d", { willReadFrequently: true }), out = { r: [], s: [] };
+    const add = (list, t, lab) => { if (t && !list.some(x => x.l === lab && dist(x.g, t.g) < 0.012 && Math.abs(Math.log(x.ar / t.ar)) < 0.05)) list.push({ l: lab, g: t.g, ar: t.ar }); };
+    const clear = () => { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, S, S); ctx.fillStyle = "#000"; };
+    for (const f of FONTS) for (const wt of ["bold", "normal"]) for (const sx of [1, 0.72]) {
+      for (let r = 0; r < 13; r++) {
+        clear(); ctx.font = wt + " 72px " + f; ctx.textBaseline = "middle"; ctx.textAlign = "center";
+        ctx.setTransform(sx, 0, 0, 1, S / 2 * (1 - sx), 0); ctx.fillText(RANK_TXT[r], S / 2, S / 2); add(out.r, glyph(ctx, S, RW, RH), r);
+      }
+      if (sx === 1) for (let s = 0; s < 4; s++) { clear(); ctx.font = wt + " 80px " + f; ctx.textBaseline = "middle"; ctx.textAlign = "center"; ctx.fillText(["♠", "♥", "♦", "♣"][s] + "︎", S / 2, S / 2); add(out.s, glyph(ctx, S, SW, SH), s); }
+    }
+    for (let s = 0; s < 4; s++) for (const v of [0, 1]) for (const sx of [1, 0.8]) { clear(); ctx.setTransform(sx * 0.9, 0, 0, 0.9, 10 + (1 - sx) * 45, 10); suitPath(ctx, s, v); add(out.s, glyph(ctx, S, SW, SH), s); }
+    return (base = out);
+  }
+
+  /* ---- colour of the ink, judged against the card's own paper so warm or cold light doesn't fool it ---- */
+  function inkColour(ink, paper) {
+    const b = [0, 1, 2].map(k => Math.min(255, ink[k] / Math.max(40, paper[k]) * 255)), mx = Math.max(...b), mn = Math.min(...b), sat = mx - mn;
+    if (sat < 45) return "k";
+    if (b[0] === mx) return b[2] > b[1] + 25 && b[2] > 120 ? "k" : "r";
+    return b[2] === mx ? "b" : "g";
+  }
+  const COLOUR_SUITS = { r: [1, 2], b: [2], g: [3], k: [0, 3] };
+
+  function scores(list, lk, g, ar, allowed, pen) {   // best distance for every label
+    const best = {}, L = learned[lk];
+    for (const t of list) { const d = dist(g, t.g) + 0.12 * Math.abs(Math.log(ar / t.ar)) + (allowed && allowed.indexOf(t.l) < 0 ? pen : 0); if (best[t.l] == null || d < best[t.l]) best[t.l] = d; }
+    for (const k in L) for (const t of L[k]) { const l = +k, d = 0.85 * (dist(g, unpack(t.g)) + 0.12 * Math.abs(Math.log(ar / t.a))) + (allowed && allowed.indexOf(l) < 0 ? pen : 0); if (best[l] == null || d < best[l]) best[l] = d; }
+    return best;
+  }
+  function top(best) { const ks = Object.keys(best).map(Number).sort((a, b) => best[a] - best[b]); return { l: ks[0], d: best[ks[0]], m: ks.length > 1 ? best[ks[1]] - best[ks[0]] : 1 }; }
+  function mix(a, b) { const o = {}; for (const k in a) o[k] = b && b[k] != null ? (a[k] + b[k]) / 2 : a[k]; return o; }
+
+  /* ---- one card ---- */
+  function readCard(img, depth) {
+    depth = depth || 0;
+    const { width: w, height: h, data: px } = img, N = w * h;
+    const lum = new Uint8Array(N), mn = new Uint8Array(N);
+    for (let i = 0, p = 0; i < N; i++, p += 4) { const R = px[p], G = px[p + 1], B = px[p + 2]; lum[i] = (R + G + B) / 3; mn[i] = Math.min(R, G, B); }
+    const t = otsu(lum), bright = new Uint8Array(N); let nb = 0;
+    for (let i = 0; i < N; i++) if (lum[i] > t && mn[i] > t * 0.7) { bright[i] = 1; nb++; }
+    if (nb < N * 0.1) return null;
+    let card;
+    if (nb > N * 0.93) card = new Uint8Array(N).fill(1);   // white table: trust the frame
+    else {   // the card is everything the dark table can't reach from the edges of the picture (so printed borders and face-card frames stay inside it)
+      const out = new Uint8Array(N), st = new Int32Array(N); let sp = 0;
+      const push = i => { if (!out[i] && !bright[i]) { out[i] = 1; st[sp++] = i; } };
+      for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+      for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+      while (sp) { const p = st[--sp], x = p % w, y = (p / w) | 0; if (x > 0) push(p - 1); if (x < w - 1) push(p + 1); if (y > 0) push(p - w); if (y < h - 1) push(p + w); }
+      for (let i = 0; i < N; i++) out[i] = out[i] ? 0 : 1;
+      const L = label(out, w, h, false); let big = null; for (const c of L.comps) if (!big || c.n > big.n) big = c;
+      if (!big) return null;
+      card = new Uint8Array(N); for (let i = 0; i < N; i++) if (L.lab[i] === big.id) card[i] = 1;
+    }
+    let X0 = w, Y0 = h, X1 = -1, Y1 = -1, area = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (card[y * w + x]) { area++; if (x < X0) X0 = x; if (x > X1) X1 = x; if (y < Y0) Y0 = y; if (y > Y1) Y1 = y; }
+    if (area < N * 0.1) return null;
+    let W = X1 - X0 + 1, H = Y1 - Y0 + 1;
+    if (W > H * 1.12 && depth < 2) return readCard(turn90(img), depth + 2);   // lying sideways
+    if (depth < 1 && nb <= N * 0.93) {   // straighten a tilted card using its left and right edges
+      const sl = [];
+      for (const side of [0, 1]) {
+        const pts = [];
+        for (let y = Math.round(Y0 + H * 0.2); y <= Y1 - H * 0.2; y += 2) { let x = side ? X1 : X0; if (side) { while (x > X0 && !card[y * w + x]) x--; } else { while (x < X1 && !card[y * w + x]) x++; } if (x > 0 && x < w - 1) pts.push([y, x]); }
+        if (pts.length < 8) continue;
+        const fit = p => { const n = p.length; let sy = 0, sx = 0, syy = 0, sxy = 0; for (const [y, x] of p) { sy += y; sx += x; syy += y * y; sxy += x * y; } const d = n * syy - sy * sy; if (!d) return null; const k = (n * sxy - sy * sx) / d; return [k, (sx - k * sy) / n]; };
+        let f = fit(pts); if (!f) continue;
+        const keep = pts.filter(([y, x]) => Math.abs(x - (f[0] * y + f[1])) < 3); if (keep.length > pts.length * 0.5) f = fit(keep) || f;
+        sl.push(f[0]);
+      }
+      if (sl.length) { const k = sl.reduce((a, b) => a + b, 0) / sl.length, a = Math.atan(k); if (Math.abs(a) > 0.02 && Math.abs(a) < 0.5) return readCard(rotate(img, -a), depth + 1); }
+    }
+    if (W < H * 0.5 || W > H * 1.12) return null;   // not card-shaped
+
+    // ink: darker than the paper around it (a local test, so a shadow across the card doesn't matter)
+    const r = Math.max(4, Math.round(W * 0.12)), S1 = new Float64Array((w + 1) * (h + 1)), S2 = new Float64Array((w + 1) * (h + 1));
+    for (let y = 0; y < h; y++) { let a = 0, b = 0; for (let x = 0; x < w; x++) { const i = y * w + x; if (card[i]) { a += mn[i]; b++; } const o = (y + 1) * (w + 1) + x + 1; S1[o] = S1[o - w - 1] + a; S2[o] = S2[o - w - 1] + b; } }
+    // the card's own edge is soft in a photo, so a thin rim is left out of the ink search
+    const core = card.slice(); for (let e = Math.max(2, Math.round(W * 0.012)); e > 0; e--) { const prev = core.slice(); for (let i = 0; i < N; i++) if (prev[i]) { const x = i % w; if (x === 0 || x === w - 1 || i < w || i >= N - w || !prev[i - 1] || !prev[i + 1] || !prev[i - w] || !prev[i + w]) core[i] = 0; } }
+    const ink = new Uint8Array(N);   // 2 = clearly ink, 1 = faint ink that only counts when it touches clear ink
+    for (let y = 0; y < h; y++) {
+      const ya = Math.max(0, y - r), yb = Math.min(h, y + r + 1);
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x; if (!core[i]) continue;
+        const xa = Math.max(0, x - r), xb = Math.min(w, x + r + 1);
+        const s = S1[yb * (w + 1) + xb] - S1[ya * (w + 1) + xb] - S1[yb * (w + 1) + xa] + S1[ya * (w + 1) + xa], n = S2[yb * (w + 1) + xb] - S2[ya * (w + 1) + xb] - S2[yb * (w + 1) + xa] + S2[ya * (w + 1) + xa];
+        const m = s / n; if (mn[i] < m * 0.72 && mn[i] < m - 28) ink[i] = 2; else if (mn[i] < m * 0.86 && mn[i] < m - 16) ink[i] = 1;
+      }
+    }
+    const B = buildBase(), res = [];
+    for (const flip of [false, true]) {
+      const rw = Math.ceil(W * 0.3), rh = Math.ceil(H * 0.46), roi = new Uint8Array(rw * rh), src = new Int32Array(rw * rh).fill(-1);
+      for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) {
+        const x = flip ? X1 - i : X0 + i, y = flip ? Y1 - j : Y0 + j; if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        const q = y * w + x; src[j * rw + i] = q; roi[j * rw + i] = ink[q];
+      }
+      const L = label(roi, rw, rh, true), minA = Math.max(8, W * H * 0.0002), strong = new Int32Array(L.comps.length + 1);
+      for (let k = 0; k < rw * rh; k++) if (roi[k] === 2) strong[L.lab[k]]++;
+      const cs = L.comps.filter(c => c.n >= minA && strong[c.id] >= 3 && c.x1 < rw - 1 && c.y1 < rh - 1 && c.x0 > 0 && c.y0 > 0);
+      const rc = cs.filter(c => { const ch = c.y1 - c.y0 + 1; return ch >= H * 0.03 && ch <= H * 0.2 && c.x1 - c.x0 + 1 <= W * 0.2 && c.x0 <= W * 0.2; }).sort((a, b) => a.y0 - b.y0)[0];
+      if (!rc) continue;
+      const rank = [rc]; let bx = { x0: rc.x0, y0: rc.y0, x1: rc.x1, y1: rc.y1 };
+      for (let grow = true; grow;) {
+        grow = false;
+        for (const c of cs) {
+          if (rank.indexOf(c) >= 0) continue;
+          const bh = bx.y1 - bx.y0 + 1, ch = c.y1 - c.y0 + 1, ov = Math.min(bx.y1, c.y1) - Math.max(bx.y0, c.y0) + 1, gap = Math.max(c.x0 - bx.x1, bx.x0 - c.x1);
+          if (ch >= bh * 0.4 && ov >= Math.min(bh, ch) * 0.5 && gap <= bh * 0.5) { rank.push(c); bx = { x0: Math.min(bx.x0, c.x0), y0: Math.min(bx.y0, c.y0), x1: Math.max(bx.x1, c.x1), y1: Math.max(bx.y1, c.y1) }; grow = true; }
+        }
+      }
+      const rH = bx.y1 - bx.y0 + 1, rWd = Math.max(bx.x1 - bx.x0 + 1, rH * 0.6), mid = (bx.x0 + bx.x1) / 2;
+      const sc = cs.filter(c => rank.indexOf(c) < 0 && c.y0 >= bx.y1 - rH * 0.1 && c.y0 <= bx.y1 + rH * 0.9 && Math.abs((c.x0 + c.x1) / 2 - mid) <= rWd * 0.9 && c.y1 - c.y0 + 1 >= rH * 0.35 && c.y1 - c.y0 + 1 <= rH * 1.6).sort((a, b) => a.y0 - b.y0 || b.n - a.n)[0];
+      const suit = sc ? [sc] : []; let sb = sc ? { x0: sc.x0, y0: sc.y0, x1: sc.x1, y1: sc.y1 } : null;
+      if (sb) for (const c of cs) { if (c === sc || rank.indexOf(c) >= 0) continue; const ex = (sb.y1 - sb.y0) * 0.15; if (c.x0 >= sb.x0 - ex && c.x1 <= sb.x1 + ex && c.y0 >= sb.y0 - ex && c.y1 <= sb.y1 + ex) { suit.push(c); sb = { x0: Math.min(sb.x0, c.x0), y0: Math.min(sb.y0, c.y0), x1: Math.max(sb.x1, c.x1), y1: Math.max(sb.y1, c.y1) }; } }
+      const inSet = (set, x, y) => { const l = L.lab[y * rw + x]; return l > 0 && set.some(c => c.id === l); };
+      const rg = toGrid((x, y) => inSet(rank, x, y), bx.x0, bx.y0, bx.x1 - bx.x0 + 1, rH, RW, RH), rar = (bx.x1 - bx.x0 + 1) / rH;
+      // colour from the rank and suit ink against the paper in this corner
+      const inkC = [0, 0, 0], pap = [0, 0, 0]; let ni = 0, np = 0;
+      for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) {
+        const q = src[j * rw + i]; if (q < 0 || !card[q]) continue; const l = L.lab[j * rw + i], p = q * 4;
+        if (l && (rank.some(c => c.id === l) || suit.some(c => c.id === l))) { if (mn[q] < 200) { inkC[0] += px[p]; inkC[1] += px[p + 1]; inkC[2] += px[p + 2]; ni++; } }
+        else if (!roi[j * rw + i]) { pap[0] += px[p]; pap[1] += px[p + 1]; pap[2] += px[p + 2]; np++; }
+      }
+      const col = ni && np ? inkColour(inkC.map(v => v / ni), pap.map(v => v / np)) : "k";
+      const mR = scores(B.r, "r", rg, rar, null, 0);
+      let mS = null, sg = null, sar = 1;
+      if (sb) { sg = toGrid((x, y) => inSet(suit, x, y), sb.x0, sb.y0, sb.x1 - sb.x0 + 1, sb.y1 - sb.y0 + 1, SW, SH); sar = (sb.x1 - sb.x0 + 1) / (sb.y1 - sb.y0 + 1); mS = scores(B.s, "s", sg, sar, COLOUR_SUITS[col], 0.09);
+        // a spade's top comes to a point and widens steadily; a club's top is a round lobe, so its width levels off early
+        const rw2 = []; for (let y = 0; y < SH; y++) { let n = 0; for (let x = 0; x < SW; x++) n += sg[y * SW + x]; rw2.push(n); }
+        const mxw = Math.max(...rw2) || 1, f = (rw2[3] + rw2[4] - rw2[1] - rw2[2]) / 2 / mxw;
+        if (mS[0] != null) mS[0] += 1.5 * Math.max(0, 0.17 - f); if (mS[3] != null) mS[3] += 1.5 * Math.max(0, f - 0.17); }
+      res.push({ mR, mS, col, glyph: { rg: pack(rg), rar, sg: sg ? pack(sg) : null, sar } });
+    }
+    if (!res.length) return null;
+    // both corners show the same card, so their evidence is pooled when both look like clean reads
+    const ok = x => top(x.mR).d < 0.3 && (!x.mS || top(x.mS).d < 0.3);
+    res.sort((a, b) => (top(a.mR).d + (a.mS ? top(a.mS).d : 1)) - (top(b.mR).d + (b.mS ? top(b.mS).d : 1)));
+    const one = res[0], two = res[1] && ok(res[0]) && ok(res[1]) ? res[1] : null;
+    const R = top(mix(one.mR, two && two.mR)), S = one.mS ? top(mix(one.mS, two && two.mS)) : two && two.mS ? top(two.mS) : null;
+    const best = { rank: R.l, suit: S ? S.l : null, dR: R.d, mR: R.m, dS: S ? S.d : 1, mS: S ? S.m : 0, col: one.col, glyph: one.glyph };
+    best.sure = best.suit != null && best.dR < 0.22 && best.mR > 0.03 && best.dS < 0.22 && best.mS > 0.03;
+    best.card = best.suit != null ? best.rank * 4 + best.suit : null;
+    return best;
+  }
+
+  /* ---- finding cards in a whole photo (used when you take a still picture instead of the live view) ---- */
+  function findCards(img, want) {
+    const { width: w, height: h, data: px } = img, N = w * h, lum = new Uint8Array(N), mn = new Uint8Array(N);
+    for (let i = 0, p = 0; i < N; i++, p += 4) { lum[i] = (px[p] + px[p + 1] + px[p + 2]) / 3; mn[i] = Math.min(px[p], px[p + 1], px[p + 2]); }
+    const t = otsu(lum), m = new Uint8Array(N), out = new Uint8Array(N), st = new Int32Array(N); let sp = 0;
+    for (let i = 0; i < N; i++) if (lum[i] > t && mn[i] > t * 0.7) m[i] = 1;
+    // fill each card in, so printed frames and pictures inside it don't split it into pieces
+    const push = i => { if (!out[i] && !m[i]) { out[i] = 1; st[sp++] = i; } };
+    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    while (sp) { const p = st[--sp], x = p % w, y = (p / w) | 0; if (x > 0) push(p - 1); if (x < w - 1) push(p + 1); if (y > 0) push(p - w); if (y < h - 1) push(p + w); }
+    for (let i = 0; i < N; i++) m[i] = out[i] ? 0 : 1;
+    const L = label(m, w, h, false);
+    const cand = [];
+    for (const c of L.comps) {
+      const cw = c.x1 - c.x0 + 1, ch = c.y1 - c.y0 + 1; if (c.n < N * 0.012 || c.n < cw * ch * 0.5) continue;
+      const k = cw > ch * 1.05 ? Math.round(cw / (ch * 0.72)) : 1;   // cards touching side by side: split them evenly
+      if (k === 1) { const ar = Math.min(cw, ch) / Math.max(cw, ch); if (ar > 0.45 && ar < 0.95) cand.push({ x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1, n: c.n }); }
+      else if (k <= want) for (let j = 0; j < k; j++) cand.push({ x0: c.x0 + cw * j / k, y0: c.y0, x1: c.x0 + cw * (j + 1) / k - 1, y1: c.y1, n: c.n / k });
+    }
+    cand.sort((a, b) => b.n - a.n); cand.length = Math.min(cand.length, want); cand.sort((a, b) => a.x0 - b.x0);
+    return cand.map(c => { const mx = (c.x1 - c.x0) * 0.08, my = (c.y1 - c.y0) * 0.08; return { x: Math.max(0, c.x0 - mx), y: Math.max(0, c.y0 - my), w: Math.min(w, c.x1 + mx) - Math.max(0, c.x0 - mx), h: Math.min(h, c.y1 + my) - Math.max(0, c.y0 - my) }; });
+  }
+
+  /* ---- learning your deck: confirmed cards become extra shapes to match against ---- */
+  function learn(gl, card) {
+    if (!gl || card == null) return;
+    const put = (k, lab, g, a) => { const L = learned[k]; const list = L[lab] || (L[lab] = []); list.unshift({ g, a: Math.round(a * 1000) / 1000 }); if (list.length > KEEP) list.length = KEEP; };
+    put("r", card >> 2, gl.rg, gl.rar); if (gl.sg) put("s", card & 3, gl.sg, gl.sar);
+    try { localStorage.setItem(LKEY, JSON.stringify(learned)); } catch (e) { /* storage full: skip */ }
+  }
+  function forget() { learned = { r: {}, s: {} }; try { localStorage.removeItem(LKEY); } catch (e) { /* ignore */ } }
+  const learnedCount = () => Object.values(learned.r).reduce((a, l) => a + l.length, 0);
+  return { readCard, findCards, learn, forget, learnedCount, warm: buildBase };
+})();
+
+/* ---------- camera: read real cards in bot mode ----------
+   The phone's camera looks at the cards you lay on the table, CardEye reads each one on the phone, and you check the result
+   before anything is filled in. Nothing from the camera is saved or sent anywhere. */
+const CAMICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+const CAM = { el: null, video: null, stream: null, slots: [], where: "", stage: "live", hist: [], reads: [], sel: 0, rank: null, msg: "", busy: false, timer: 0, work: null };
+function scanBtn(group, where) {   // shown in bot mode next to any cards still to fill in
+  if (!BOT.on) return "";
+  const empty = group.filter(s => getCard(s) == null); if (!empty.length) return "";
+  return '<button class="chip scan" data-a="scan" data-v="' + esc(empty.join(",")) + '" data-w="' + esc(where) + '">' + CAMICON + "<span>Scan " + (empty.length === 1 ? "the card" : empty.length + " cards") + " with the camera</span></button>";
+}
+function camLayout() {   // where the card outlines sit on screen
+  const n = CAM.slots.length, vw = window.innerWidth, vh = window.innerHeight, top = 86, bottom = 210, gap = 14;
+  const availW = vw * 0.9, availH = Math.max(160, vh - top - bottom);
+  const w = Math.min((availW - (n - 1) * gap) / n, availH * 0.714, 210), h = w / 0.714, x0 = (vw - (n * w + (n - 1) * gap)) / 2, y0 = top + (availH - h) / 2;
+  return CAM.slots.map((_, i) => ({ x: x0 + i * (w + gap), y: y0, w, h, gap }));
+}
+function camFace(c) { return c == null ? '<span class="q">?</span>' : RANKS[c >> 2] + "<i>" + SYM[c & 3] + "</i>"; }
+function camName(c) { return c == null ? "not read" : (RANKS[c >> 2] === "T" ? "10" : RANKS[c >> 2]) + SYM[c & 3]; }
+function camDraw() {
+  const C = CAM; if (!C.el) return;
+  const boxes = camLayout(), n = C.slots.length;
+  let g = "";
+  if (C.stage === "live") boxes.forEach((b, i) => {
+    const lk = camLock(i);
+    g += '<div class="cg' + (lk ? " ok" : "") + '" style="left:' + b.x + "px;top:" + b.y + "px;width:" + b.w + "px;height:" + b.h + 'px"><span>' + (lk ? camName(lk.card) : n > 1 ? "Card " + (i + 1) : "Card") + "</span></div>";
+  });
+  C.el.querySelector(".cgs").innerHTML = g;
+  let p = "";
+  if (C.stage === "live") {
+    const got = C.slots.map((_, i) => camLock(i)).filter(Boolean).length;
+    p = '<p class="camh">' + (C.msg ? esc(C.msg) : got ? "Read " + got + " of " + n + ". Hold still for the rest." : "Lay " + (n === 1 ? "the card face up in the box" : "the " + n + " cards face up, one in each box, with a little space between them") + ". Hold the phone flat about a foot above.") + '</p><p class="camh small">Pictures stay on this phone and are never saved.</p>';
+    p += '<div class="rowbtns"><button class="btn" data-c="now">Read now</button><button class="btn alt" data-c="photo">Take a photo instead</button></div>';
+  } else if (C.stage === "check") {
+    const u = camUsed(), dup = new Set(), seen = new Set();
+    C.reads.forEach(r => { if (r.card != null) { if (seen.has(r.card) || u.has(r.card)) dup.add(r.card); seen.add(r.card); } });
+    p = '<p class="camh"><b>Check the cards</b> before they go in. Tap one to change it.</p><div class="camcards">';
+    C.reads.forEach((r, i) => { const c = r.card; p += '<button class="pc' + (c != null ? " " + SCLS[c & 3] : " empty") + (C.sel === i ? " active" : "") + (c != null && dup.has(c) ? " dup" : "") + '" data-c="sel" data-v="' + i + '" aria-label="Card ' + (i + 1) + ", " + camName(c) + '">' + camFace(c) + "</button>"; });
+    p += "</div>";
+    const r = C.reads[C.sel];
+    if (r) {
+      const rk = C.rank != null ? C.rank : r.card != null ? r.card >> 2 : null;
+      p += '<div class="picker"><div class="rk">'; for (let k = 12; k >= 0; k--) p += '<button data-c="rank" data-v="' + k + '"' + (rk === k ? ' class="sel"' : "") + ">" + RANKS[k] + "</button>";
+      p += '</div><div class="st">'; for (let s = 0; s < 4; s++) p += '<button class="' + SCLS[s] + ((r.card != null && C.rank == null && (r.card & 3) === s) ? " on" : "") + '" data-c="suit" data-v="' + s + '" aria-label="' + SNAME[s] + '"' + (rk == null ? " disabled" : "") + ">" + SYM[s] + "</button>";
+      p += "</div></div>";
+    }
+    const miss = C.reads.some(x => x.card == null), unsure = C.reads.filter(x => x.card != null && !x.sure && !x.fixed).length;
+    p += '<p class="camh small">' + (dup.size ? "The same card shows up twice. Fix the one that's wrong." : miss ? "Pick any card it couldn't read." : unsure ? "I wasn't sure about " + (unsure === 1 ? "one of these" : unsure + " of these") + ", so give " + (unsure === 1 ? "it" : "them") + " a quick look." : "They all read clearly.") + "</p>";
+    p += (CardEye.learnedCount() ? '<button class="link" data-c="forget">Forget what it learned from your deck</button>' : "") + '<div class="rowbtns"><button class="btn" data-c="use"' + (miss || dup.size ? " disabled" : "") + ">Use " + (n === 1 ? "this card" : "these cards") + '</button><button class="btn alt" data-c="again">Scan again</button></div>';
+  } else {
+    p = '<p class="camh">' + esc(C.msg) + '</p><div class="rowbtns"><button class="btn" data-c="photo">Take a photo instead</button><button class="btn alt" data-c="close">Pick them by hand</button></div>';
+  }
+  const panel = C.el.querySelector(".campanel"); panel.innerHTML = p; panel.className = "campanel" + (C.stage === "check" ? " sheet" : "");
+  C.el.querySelector(".camtitle").textContent = (C.stage === "check" ? "Check " : "Scan ") + C.where;
+}
+function camUsed() { const u = usedCards(); for (const s of CAM.slots) { const c = getCard(s); if (c != null) u.delete(c); } return u; }
+function camLock(i) {   // a card counts as read once the same answer comes back in most of the last few frames
+  const h = CAM.hist[i] || []; if (h.length < 3) return null;
+  const cnt = {}; let best = null;
+  for (const r of h) if (r && r.card != null) { cnt[r.card] = (cnt[r.card] || 0) + 1; if (!best || cnt[r.card] > cnt[best.card]) best = r; }
+  if (!best) return null;
+  const k = cnt[best.card], sure = h.some(r => r && r.card === best.card && r.sure);
+  return (k >= 3 && sure) || k >= 4 ? Object.assign({}, best, { sure: sure || k >= 4 }) : null;
+}
+function camGuess(i) { const lk = camLock(i); if (lk) return lk; const h = (CAM.hist[i] || []).filter(r => r && r.card != null); return h.length ? h[h.length - 1] : null; }
+function camCrop(src, sw, sh, x, y, w, h) {   // copy one part of the picture at a size the reader likes
+  const k = Math.min(1, 460 / h), cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+  const cv = CAM.work || (CAM.work = document.createElement("canvas")); cv.width = cw; cv.height = ch;
+  const ctx = cv.getContext("2d", { willReadFrequently: true });
+  x = Math.max(0, x); y = Math.max(0, y); w = Math.min(sw - x, w); h = Math.min(sh - y, h); if (w < 20 || h < 20) return null;
+  ctx.drawImage(src, x, y, w, h, 0, 0, cw, ch); return ctx.getImageData(0, 0, cw, ch);
+}
+function camTick() {
+  const C = CAM; C.timer = 0;
+  if (!C.el || C.stage !== "live" || !C.video) return;
+  const v = C.video, VW = v.videoWidth, VH = v.videoHeight;
+  if (v.readyState >= 2 && VW && VH) {
+    const R = v.getBoundingClientRect(), sc = Math.max(R.width / VW, R.height / VH), ox = (R.width - VW * sc) / 2, oy = (R.height - VH * sc) / 2;
+    camLayout().forEach((b, i) => {
+      const mx = Math.min(b.gap / 2 + 2, b.w * 0.08), my = b.h * 0.1;
+      const img = camCrop(v, VW, VH, (b.x - mx - R.left - ox) / sc, (b.y - my - R.top - oy) / sc, (b.w + 2 * mx) / sc, (b.h + 2 * my) / sc);
+      let r = null; try { r = img ? CardEye.readCard(img) : null; } catch (e) { r = null; }
+      const h = C.hist[i] || (C.hist[i] = []); h.push(r); if (h.length > 5) h.shift();
+    });
+    const locks = C.slots.map((_, i) => camLock(i));
+    if (locks.every(Boolean) && new Set(locks.map(l => l.card)).size === locks.length) { camCheck(locks); return; }
+    camDraw();
+  }
+  C.timer = setTimeout(camTick, 120);
+}
+function camCheck(reads) {
+  const C = CAM; C.stage = "check"; C.rank = null;
+  C.reads = C.slots.map((_, i) => { const r = reads[i]; return r ? { card: r.card, sure: !!r.sure, glyph: r.glyph, read: r.card } : { card: null, sure: false, glyph: null, read: null }; });
+  const first = C.reads.findIndex(r => r.card == null || !r.sure); C.sel = first >= 0 ? first : -1;
+  if (C.video) try { C.video.pause(); } catch (e) { /* ignore */ }
+  camDraw();
+}
+async function camStart() {
+  const C = CAM; C.stage = "live"; C.hist = []; C.msg = ""; camDraw();
+  if (C.stream) { try { await C.video.play(); } catch (e) { /* ignore */ } camTick(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { C.stage = "error"; C.msg = "The live camera isn't available here, but you can take a photo of the cards instead."; camDraw(); return; }
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    if (!C.el) { s.getTracks().forEach(t => t.stop()); return; }
+    C.stream = s; C.video.srcObject = s; await C.video.play().catch(() => {});
+    C.msg = "Getting ready…"; camDraw();
+    setTimeout(() => { try { CardEye.warm(); } catch (e) { /* ignore */ } C.msg = ""; camTick(); }, 30);
+  } catch (e) {
+    C.stage = "error";
+    C.msg = e && (e.name === "NotAllowedError" || e.name === "SecurityError") ? "The camera is turned off for this app. You can allow it in Settings, or take a photo instead." : "The camera didn't start. You can take a photo of the cards instead.";
+    camDraw();
+  }
+}
+function camStop() { const C = CAM; clearTimeout(C.timer); C.timer = 0; if (C.stream) C.stream.getTracks().forEach(t => t.stop()); C.stream = null; if (C.video) C.video.srcObject = null; }
+function camClose() { camStop(); if (CAM.el) CAM.el.remove(); CAM.el = null; CAM.video = null; document.documentElement.classList.remove("camopen"); }
+function camOpen(slots, where) {
+  if (CAM.el) camClose();
+  CAM.slots = slots; CAM.where = where || "cards"; CAM.reads = []; CAM.sel = 0; CAM.rank = null;
+  const el = document.createElement("div"); el.className = "cam"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Scan cards with the camera");
+  el.innerHTML = '<video playsinline muted autoplay></video><div class="cgs"></div><div class="camtop"><b class="camtitle"></b><button class="camx" data-c="close" aria-label="Close the camera">✕</button></div><div class="campanel"></div><input type="file" accept="image/*" capture="environment" hidden>';
+  document.body.appendChild(el); document.documentElement.classList.add("camopen");
+  CAM.el = el; CAM.video = el.querySelector("video");
+  el.addEventListener("click", camClick);
+  el.querySelector("input").addEventListener("change", camPhoto);
+  camStart();
+}
+function camPhoto(ev) {
+  const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  const C = CAM, url = URL.createObjectURL(f), im = new Image();
+  C.msg = "Reading the photo…"; camDraw();
+  im.onload = () => {
+    URL.revokeObjectURL(url); if (!C.el) return;
+    const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k);
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const ctx = cv.getContext("2d", { willReadFrequently: true }); ctx.drawImage(im, 0, 0, w, h);
+    const boxes = CardEye.findCards(ctx.getImageData(0, 0, w, h), C.slots.length);
+    const reads = C.slots.map((_, i) => { const b = boxes[i]; if (!b) return null; const img = camCrop(cv, w, h, b.x, b.y, b.w, b.h); let r = null; try { r = img && CardEye.readCard(img); } catch (e) { r = null; } return r && r.card != null ? r : null; });
+    C.msg = ""; camCheck(reads);
+  };
+  im.onerror = () => { URL.revokeObjectURL(url); C.msg = "That photo couldn't be opened. Try again, or pick the cards by hand."; camDraw(); };
+  im.src = url;
+}
+function camClick(ev) {
+  const b = ev.target.closest("[data-c]"); if (!b || b.disabled) return;
+  const C = CAM, a = b.dataset.c, v = b.dataset.v;
+  if (a === "close") { camClose(); render(); return; }
+  if (a === "photo") { C.el.querySelector("input").click(); return; }
+  if (a === "now") { camCheck(C.slots.map((_, i) => camGuess(i))); return; }
+  if (a === "again") { C.reads = []; camStart(); return; }
+  if (a === "forget") { CardEye.forget(); }
+  if (a === "sel") { C.sel = C.sel === +v ? -1 : +v; C.rank = null; }
+  if (a === "rank") { C.rank = +v; const r = C.reads[C.sel]; if (r && r.card != null) { r.card = C.rank * 4 + (r.card & 3); r.fixed = true; C.rank = null; } }
+  if (a === "suit") { const r = C.reads[C.sel]; const rk = C.rank != null ? C.rank : r && r.card != null ? r.card >> 2 : null; if (r && rk != null) { r.card = rk * 4 + +v; r.fixed = true; C.rank = null; const nx = C.reads.findIndex((x, j) => j > C.sel && (x.card == null || (!x.sure && !x.fixed))); C.sel = nx; } }
+  if (a === "use") {
+    C.reads.forEach((r, i) => { setCard(C.slots[i], r.card); if (r.glyph) CardEye.learn(r.glyph, r.card); });
+    state.ui.pick = null; state.ui.rank = null; state.ui.fresh = C.slots[C.slots.length - 1]; state.ui.follow = true; touch();
+    camClose(); render(); return;
+  }
+  camDraw();
+}
+document.addEventListener("visibilitychange", () => { if (!CAM.el) return; if (document.hidden) camStop(); else if (CAM.stage === "live") camStart(); });
+window.addEventListener("resize", () => { if (CAM.el) camDraw(); });
+const CAMH = { scan(v, el) { camOpen(String(v).split(",").filter(Boolean), el.dataset.w || "cards"); } };
+
 /* ---------- actions ---------- */
 function clearActs(from) { for (let s = from; s < 3; s++) state.hand.streets[s].acts = []; }
 function touch() { state.example = false; state.ui.toast = ""; }
@@ -2686,7 +3157,7 @@ const H = {
   "ch-b"(v) { state.ch.b = v; state.ch.cell = null; },
   cell(v) { state.ch.cell = +v; }
 };
-Object.assign(H, BRH);
+Object.assign(H, BRH, CAMH);
 document.addEventListener("click", async ev => {
   const el = ev.target.closest("[data-a]"); if (!el || el.disabled) return;
   const fn = H[el.dataset.a]; if (!fn) return;
