@@ -16,12 +16,18 @@ const pct = x => Math.round(x * 100) + "%";
 const idx = p => POS.indexOf(p);
 const blind = p => p === "SB" || p === "BB";
 const openTo = p => (p === "SB" ? "$1.50" : "$1.25");
-const threeTo = p => (blind(p) ? "$5.00" : "$3.75");
+const threeTo = (p,a) => a==="SB"&&p==="BB"?"$4.50":(blind(p) ? "$5.00" : "$3.75");
 
 /* ---------- saved stats (this phone only) ---------- */
 function blank() { return { v: 1, n: 0, ok: 0, streak: 0, best: 0, seat: {}, kind: {}, miss: {}, recent: [] }; }
-function load() { try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && s.v === 1) return Object.assign(blank(), s); } catch (e) { /* fresh start */ } return blank(); }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked: drills still work */ } }
+function valid(s){
+  const num=x=>Number.isSafeInteger(x)&&x>=0, result=x=>x&&num(x.n)&&num(x.ok)&&x.ok<=x.n;
+  if(!s || s.v!==1 || !result(s) || !num(s.streak) || !num(s.best) || !Array.isArray(s.recent) || !s.recent.every(x=>x===0||x===1))return false;
+  for(const k of ["seat","kind","miss"])if(!s[k]||typeof s[k]!=="object"||Array.isArray(s[k]))return false;
+  return [s.seat,s.kind].every(g=>Object.values(g).every(result)) && Object.entries(s.miss).every(([k,x])=>num(x)&&/#\d{1,3}$/.test(k)&&+k.split("#")[1]<169);
+}
+function load() { try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if(valid(s)) return Object.assign(blank(), s); } catch (e) { /* fresh start */ } return blank(); }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { window.dispatchEvent(new Event("storagewarning")); } }
 let S = load();
 const D = { mode: "mix", seat: "any", q: null, ans: null, reset: false, last: "" };
 
@@ -37,7 +43,7 @@ function allSpots() {
 const SPOTS = allSpots();
 const spotKey = p => p.sc + "|" + p.hero + "|" + (p.a || "") + "|" + (p.b || "");
 function spotsFor(mode, seat) { return SPOTS.filter(p => (mode === "mix" || p.sc === mode) && (seat === "any" || p.hero === seat)); }
-function table(p) { return p.sc === "vs4bet" ? PE.chart("vs4bet", p.a) : PE.chart(p.sc, p.a, p.b); }
+function table(p) { return p.sc === "vs4bet" ? PE.chart("vs4bet", p.a,p.hero) : PE.chart(p.sc, p.a, p.b); }
 function mix(t, i) { const r = t.r ? t.r[i] : 0, c = t.c ? t.c[i] : 0; return { r, c, f: Math.max(0, 1 - r - c) }; }
 function top(m) { return m.r >= m.c && m.r >= m.f ? "r" : m.c >= m.f ? "c" : "f"; }
 
@@ -96,7 +102,7 @@ function missList() {
 /* ---------- answering ---------- */
 function actions(p) {
   if (p.sc === "open") return [["f", "Fold"], ["r", "Raise to " + openTo(p.hero)]];
-  if (p.sc === "vsopen") return [["f", "Fold"], ["c", "Call"], ["r", "3-bet to " + threeTo(p.hero)]];
+  if (p.sc === "vsopen") return [["f", "Fold"], ["c", "Call"], ["r", "3-bet to " + threeTo(p.hero,p.sc==="vsopen"?p.b:p.a)]];
   if (p.sc === "vs3bet") return [["f", "Fold"], ["c", "Call"], ["r", "4-bet all-in"]];
   return [["f", "Fold"], ["c", "Call all-in"]];
 }
@@ -131,8 +137,8 @@ function answer(k) {
 function situation(p) {
   if (p.sc === "open") return "Everyone folds to you in " + SEATN[p.hero] + ". Do you open?";
   if (p.sc === "vsopen") return p.b + " opens to " + openTo(p.b) + (idx(p.a) - idx(p.b) > 1 ? " and it folds to you" : "") + ". You're in " + SEATN[p.a] + ".";
-  if (p.sc === "vs3bet") return "You open " + p.a + " to " + openTo(p.a) + ". " + p.b + " 3-bets to " + threeTo(p.b) + " and it folds back to you.";
-  return p.a + " opens to " + openTo(p.a) + ", you 3-bet to " + threeTo(p.hero) + " from " + p.hero + ", and " + p.a + " goes all-in for $25.";
+  if (p.sc === "vs3bet") return "You open " + p.a + " to " + openTo(p.a) + ". " + p.b + " 3-bets to " + threeTo(p.b,p.a) + " and it folds back to you.";
+  return p.a + " opens to " + openTo(p.a) + ", you 3-bet to " + threeTo(p.hero,p.sc==="vsopen"?p.b:p.a) + " from " + p.hero + ", and " + p.a + " goes all-in for $25.";
 }
 function cardsHTML(cards) { return '<div class="dr-cards">' + cards.map(([r, s]) => '<span class="pc ' + SCLS[s] + '">' + r + "<i>" + SYM[s] + "</i></span>").join("") + "</div>"; }
 function gridHTML(t, hero) {
@@ -215,7 +221,7 @@ function html() {
   return s + "</section>" + bySeatHTML() + foot();
 }
 function foot() {
-  return '<p class="foot">Answers come from this app\'s own preflop charts, the same ones on the Charts tab: 6-max cash, $25 stacks (50 big blinds), no rake, checked against MonkerSolver solves published by SolvePoker plus the Poker Sense and Pokalab solvers. Sizes: open to $1.25 ($1.50 from the small blind), 3-bet to $3.75 in position and $5.00 from the blinds, 4-bets all-in. For a mixed hand, any action the chart takes at least 40% of the time counts as right, and 15% to 40% counts as fine. Hands in the range and just outside it come up more often than clear folds. Your drill stats stay on this phone.</p>';
+  return '<p class="foot">Answers come from this app\'s own preflop charts, the same ones on the Charts tab: 6-max cash, $25 stacks (50 big blinds), no rake, with estimated ranges and restricted 50bb re-raise calculations. Sizes: open to $1.25 ($1.50 from the small blind), 3-bet to $3.75 in position and $5.00 from the blinds ($4.50 BB vs SB), 4-bets all-in. For a mixed hand, any action the chart takes at least 40% of the time counts as right, and 15% to 40% counts as fine. Hands in the range and just outside it come up more often than clear folds. Drill stats are included in your backup.</p>';
 }
 
 /* ---------- styles ---------- */
@@ -256,5 +262,5 @@ const H = {
   "dr-next"() { deal(); },
   "dr-reset"(v) { if (v === "ask") D.reset = true; else if (v === "yes") { S = blank(); save(); D.reset = false; if (D.mode === "miss") { D.mode = "mix"; D.q = null; } } else D.reset = false; }
 };
-window.Drills = { html, H, ICON, _test: { D, get S() { return S; }, SPOTS, deal, answer, mix, table, grade } };
+window.Drills = {valid, snapshot:()=>JSON.parse(JSON.stringify(S)),restore:s=>{if(valid(s)){S=s;D.q=D.ans=null;D.mode="mix";D.seat="any"}}, html, H, ICON, _test: { D, get S() { return S; }, SPOTS, deal, answer, mix, table, grade } };
 })();

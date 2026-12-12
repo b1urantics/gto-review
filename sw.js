@@ -1,15 +1,35 @@
-/* GTO Hand Review: keeps the app and its fonts on the phone so it opens with no signal. */
-const CACHE = "gto-review-v19";
-const CORE = ["./", "index.html", "drills.js", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png"];
-self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())); });
-self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
-self.addEventListener("fetch", e => {
-  const req = e.request; if (req.method !== "GET") return;
-  const url = new URL(req.url), fonts = url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com";
-  if (url.origin !== location.origin && !fonts) return;
-  if (req.mode === "navigate") {   // fresh page when online (never the browser's 10 minute copy), saved page when not
-    e.respondWith(fetch(req.url, { cache: "no-store", credentials: "same-origin", redirect: "manual" }).then(r => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then(k => k.put("index.html", c)); } return r; }).catch(() => caches.match("index.html")));
-    return;
-  }
-  e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(r => { if (r.ok || r.type === "opaque") { const c = r.clone(); caches.open(CACHE).then(k => k.put(req, c)); } return r; })));
+// Install the entire app as one revision. Leave unrelated projects on this origin alone.
+const CACHE = "gto-review-v20";
+const ROOT = self.registration.scope;
+const CORE = ["index.html","drills.js","manifest.webmanifest","apple-touch-icon.png","icon-192.png","icon-512.png"];
+const shell = new Set(CORE.map(file => new URL(file, ROOT).href));
+self.addEventListener("install", event => {
+  event.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    await c.addAll([...shell].map(url => new Request(url, {cache:"reload"})));
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener("activate", event => {
+  event.waitUntil((async () => {
+    const old = (await caches.keys()).filter(key => /^gto-review-v\d+$/.test(key) && key !== CACHE);
+    await Promise.all(old.map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+self.addEventListener("fetch", event => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  url.search = ""; url.hash = "";
+  const key = url.href === ROOT ? new URL("index.html", ROOT).href : url.href;
+  if (!shell.has(key)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const hit = await cache.match(key);
+    if (hit) return hit;
+    const res = await fetch(req);
+    if (res.ok && !res.redirected) event.waitUntil(cache.put(key, res.clone()).catch(()=>{}));
+    return res;
+  })());
 });
