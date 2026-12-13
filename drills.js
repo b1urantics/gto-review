@@ -1,22 +1,24 @@
 /* GTO Hand Review: preflop drills.
    Deals a preflop spot, you pick an action, it grades you against the app's own preflop charts (window.PE.chart):
-   6-max cash, $0.25/$0.50 with $25 stacks (50 big blinds), no rake, the same charts as the Charts tab.
+   5–9 player cash, $0.25/$0.50 with $25 stacks (50 big blinds), no rake, the same charts as the Charts tab.
    Stats stay on this phone in localStorage ("gto-drills"); nothing is sent anywhere. */
 (function () {
 "use strict";
 const PE = window.PE; if (!PE) return;
-const POS = PE.POS, KEY = "gto-drills";
+let POS=PE.POS, ORDER=POS, POST={}, size=6, straddle="";
+const KEY = "gto-drills";
 const SYM = ["♠", "♥", "♦", "♣"], SCLS = ["sp", "he", "di", "cl"];
 const MODES = [["mix", "Mixed"], ["open", "Opening"], ["vsopen", "Facing an open"], ["vs3bet", "Facing a 3-bet"], ["vs4bet", "Facing a shove"], ["miss", "My misses"]];
 const MIXW = { open: 35, vsopen: 35, vs3bet: 18, vs4bet: 12 };
 const SCN = { open: "Opening", vsopen: "Facing an open", vs3bet: "Facing a 3-bet", vs4bet: "Facing a shove" };
-const SEATN = { UTG: "UTG", HJ: "the hijack (HJ)", CO: "the cutoff (CO)", BTN: "the button (BTN)", SB: "the small blind (SB)", BB: "the big blind (BB)" };
+const SEATN = { LJ:"the lojack (LJ)", UTG1:"UTG+1", UTG2:"UTG+2", UTG: "UTG", HJ: "the hijack (HJ)", CO: "the cutoff (CO)", BTN: "the button (BTN)", SB: "the small blind (SB)", BB: "the big blind (BB)" };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pct = x => Math.round(x * 100) + "%";
-const idx = p => POS.indexOf(p);
-const blind = p => p === "SB" || p === "BB";
-const openTo = p => (p === "SB" ? "$1.50" : "$1.25");
-const threeTo = (p,a) => a==="SB"&&p==="BB"?"$4.50":(blind(p) ? "$5.00" : "$3.75");
+const idx = p => ORDER.indexOf(p);
+const dollars = bb=>"$"+(bb/2).toFixed(2);
+const openTo = p=>dollars((straddle?2:1)*(idx(p)===size-2?3:2.5));
+const policy = (a,b)=>PE.fromBook(ORDER,straddle?2:1,POST,a,b);
+const threeTo = (p,a)=>dollars(policy(a,p).b);
 
 /* ---------- saved stats (this phone only) ---------- */
 function blank() { return { v: 1, n: 0, ok: 0, streak: 0, best: 0, seat: {}, kind: {}, miss: {}, recent: [] }; }
@@ -29,21 +31,47 @@ function valid(s){
 function load() { try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if(valid(s)) return Object.assign(blank(), s); } catch (e) { /* fresh start */ } return blank(); }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { window.dispatchEvent(new Event("storagewarning")); } }
 let S = load();
-const D = { mode: "mix", seat: "any", q: null, ans: null, reset: false, last: "" };
+const D = { filters:false,mode: "mix", seat: "any", q: null, ans: null, reset: false, last: "" };
 
 /* ---------- spots ---------- */
-function allSpots() {
-  const out = [];
-  for (const a of POS.slice(0, 5)) out.push({ sc: "open", hero: a, a });
-  for (const a of POS.slice(1)) for (const b of POS.slice(0, idx(a))) if (PE.chart("vsopen", a, b)) out.push({ sc: "vsopen", hero: a, a, b });
-  for (const a of POS.slice(0, 5)) for (const b of POS.slice(idx(a) + 1)) if (PE.chart("vs3bet", a, b)) out.push({ sc: "vs3bet", hero: a, a, b });
-  for (const a of POS.slice(0, 5)) if (PE.chart("vs4bet", a)) for (const h of POS.slice(idx(a) + 1)) out.push({ sc: "vs4bet", hero: h, a });
-  return out;
+let SPOTS=[];
+function setTable(n,sd){
+  if(!Number.isInteger(n)||n<5||n>9||!["","UTG","BTN"].includes(sd))return;
+  POS=PE.seatsFor(n);size=n;straddle=sd;
+  const cut=sd==="BTN"?POS.indexOf("BTN")+1:sd?1:0;
+  ORDER=POS.slice(cut).concat(POS.slice(0,cut));
+  POST=Object.fromEntries(["SB","BB",...POS.slice(0,-2)].map((p,i)=>[p,i]));
+  SPOTS=[];
+  for(const a of ORDER.slice(0,-1)){
+    SPOTS.push({sc:"open",hero:a,a});
+    for(const b of ORDER.slice(idx(a)+1)){
+      const t=policy(a,b);
+      if(!t)continue;
+      SPOTS.push({sc:"vsopen",hero:b,a:b,b:a,all:t.b===50});
+      SPOTS.push({sc:"vs3bet",hero:a,a,b,all:t.b===50});
+      if(t.b<50)SPOTS.push({sc:"vs4bet",hero:b,a});
+    }
+  }
+  D.q=D.ans=null;D.seat="any";D.last="";
+  if(D.mode==="miss"&&!missList().length)D.mode="mix";
 }
-const SPOTS = allSpots();
-const spotKey = p => p.sc + "|" + p.hero + "|" + (p.a || "") + "|" + (p.b || "");
+const prefix=()=>size===6&&!straddle?"":size+straddle+"/";
+const spotKey = p => prefix()+p.sc + "|" + p.hero + "|" + (p.a || "") + "|" + (p.b || "");
 function spotsFor(mode, seat) { return SPOTS.filter(p => (mode === "mix" || p.sc === mode) && (seat === "any" || p.hero === seat)); }
-function table(p) { return p.sc === "vs4bet" ? PE.chart("vs4bet", p.a,p.hero) : PE.chart(p.sc, p.a, p.b); }
+function table(p) {
+  const o=p.sc==="vsopen"?p.b:p.a,d=p.sc==="open"?null:p.sc==="vsopen"?p.a:p.sc==="vs4bet"?p.hero:p.b;
+  const t=policy(o,d);
+  if(p.sc==="open")return {r:t.open};
+  if(p.sc==="vsopen")return {r:t.three,c:t.flat};
+  if(p.sc==="vs3bet"&&p.all){
+    const paid=x=>x==="SB"?.5:x==="BB"?1:straddle&&x===ORDER.at(-1)?2:0;
+    const dead=(straddle?3.5:1.5)-paid(o)-paid(d);
+    return {c:(p.response??=PE.brCall(t.three,t.o+t.b+dead,t.b-t.o,0))};
+  }
+  if(p.sc==="vs3bet")return {r:t.jam,c:t.call};
+  return {c:t.vsJam};
+}
+setTable(6,"");
 function mix(t, i) { const r = t.r ? t.r[i] : 0, c = t.c ? t.c[i] : 0; return { r, c, f: Math.max(0, 1 - r - c) }; }
 function top(m) { return m.r >= m.c && m.r >= m.f ? "r" : m.c >= m.f ? "c" : "f"; }
 
@@ -102,7 +130,8 @@ function missList() {
 /* ---------- answering ---------- */
 function actions(p) {
   if (p.sc === "open") return [["f", "Fold"], ["r", "Raise to " + openTo(p.hero)]];
-  if (p.sc === "vsopen") return [["f", "Fold"], ["c", "Call"], ["r", "3-bet to " + threeTo(p.hero,p.sc==="vsopen"?p.b:p.a)]];
+  if (p.sc === "vsopen") return [["f", "Fold"], ["c", "Call"], ["r", p.all?"Shove $25":"3-bet to " + threeTo(p.hero,p.sc==="vsopen"?p.b:p.a)]];
+  if (p.sc === "vs3bet"&&p.all)return [["f","Fold"],["c","Call all-in"]];
   if (p.sc === "vs3bet") return [["f", "Fold"], ["c", "Call"], ["r", "4-bet all-in"]];
   return [["f", "Fold"], ["c", "Call all-in"]];
 }
@@ -125,7 +154,7 @@ function answer(k) {
   S.n++; if (ok) S.ok++;
   S.streak = ok ? S.streak + 1 : 0; if (S.streak > S.best) S.best = S.streak;
   const bump = (o, key) => { const e = o[key] || (o[key] = { n: 0, ok: 0 }); e.n++; if (ok) e.ok++; };
-  bump(S.seat, q.p.hero); bump(S.kind, q.p.sc); bump(S.seat, q.p.sc + ":" + q.p.hero);
+  bump(S.seat, prefix()+q.p.hero); bump(S.kind, q.p.sc); bump(S.seat, prefix()+q.p.sc + ":" + q.p.hero);
   if (!ok) S.miss[id] = (S.miss[id] || 0) + 1;
   else if (S.miss[id]) { S.miss[id] -= 1; if (S.miss[id] <= 0) delete S.miss[id]; }
   const ids = Object.keys(S.miss); if (ids.length > 60) { ids.sort((x, y) => S.miss[x] - S.miss[y]); for (const x of ids.slice(0, ids.length - 60)) delete S.miss[x]; }
@@ -135,8 +164,9 @@ function answer(k) {
 
 /* ---------- drawing ---------- */
 function situation(p) {
-  if (p.sc === "open") return "Everyone folds to you in " + SEATN[p.hero] + ". Do you open?";
+  if (p.sc === "open") return "Action is on you in " + SEATN[p.hero] + ". Do you open?";
   if (p.sc === "vsopen") return p.b + " opens to " + openTo(p.b) + (idx(p.a) - idx(p.b) > 1 ? " and it folds to you" : "") + ". You're in " + SEATN[p.a] + ".";
+  if(p.sc==="vs3bet"&&p.all)return "You open "+p.a+" to "+openTo(p.a)+". "+p.b+" shoves for $25. Action is back on you.";
   if (p.sc === "vs3bet") return "You open " + p.a + " to " + openTo(p.a) + ". " + p.b + " 3-bets to " + threeTo(p.b,p.a) + " and it folds back to you.";
   return p.a + " opens to " + openTo(p.a) + ", you 3-bet to " + threeTo(p.hero,p.sc==="vsopen"?p.b:p.a) + " from " + p.hero + ", and " + p.a + " goes all-in for $25.";
 }
@@ -167,7 +197,7 @@ function bySeatHTML() {
   if (!S.n) return s + '<p class="note">Answer a few hands and your accuracy by seat shows up here.</p></section>';
   s += '<div class="dr-seats">';
   for (const p of POS) {
-    const e = kind ? S.seat[kind + ":" + p] : S.seat[p], v = e && e.n ? e.ok / e.n : 0;
+    const e = kind ? S.seat[prefix()+kind + ":" + p] : S.seat[prefix()+p], v = e && e.n ? e.ok / e.n : 0;
     s += '<div class="dr-row"><span>' + p + '</span><i><em style="width:' + (e && e.n ? Math.round(v * 100) : 0) + '%"></em></i><b>' + rate(e) + "</b><small>" + (e ? e.n : 0) + "</small></div>";
   }
   s += "</div>";
@@ -195,20 +225,29 @@ function spotName(p) {
 }
 function html() {
   if (!D.q || (D.mode !== "miss" && !spotsFor(D.mode, D.seat).some(p => p === D.q.p))) deal();
-  let s = '<section class="card"><h2>Preflop drills<small>6-max · $25 stacks</small></h2>';
+  let s = '<section class="card"><h2>Preflop drills<small>'+size+' players · $25</small></h2>';
+  const group=(action,pairs,current)=>'<div class="dr-group">'+pairs.map(([k,l])=>'<button class="chip'+(k===current?" sel":"")+'" data-a="'+action+'" data-v="'+k+'" aria-pressed="'+(k===current)+'">'+l+'</button>').join("")+'</div>';
+  s+=group("dr-size",[5,6,7,8,9].map(n=>[n,n]),size);
+  s+=group("dr-straddle",[["","No straddle"],["UTG","UTG $1"],["BTN","BTN $1"]],straddle);
+
+  const filter=(MODES.find(x=>x[0]===D.mode)||MODES[0])[1]+" · "+(D.seat==="any"?"Any seat":D.seat);
+  s+='<button class="dr-filter" data-a="dr-filters" aria-expanded="'+D.filters+'"><b>'+filter+'</b><span>'+(D.filters?'Done':'Filters')+'</span></button>';
+  if(D.filters){
   s += '<div><p class="lbl">Drill</p><div class="chips">';
   const nMiss = missList().length;
   for (const [k, l] of MODES) s += '<button class="chip' + (D.mode === k ? " sel" : "") + '" data-a="dr-mode" data-v="' + k + '"' + (k === "miss" && !nMiss ? " disabled" : "") + ">" + l + (k === "miss" && nMiss ? " · " + nMiss : "") + "</button>";
   s += '</div></div><div><p class="lbl">Your seat</p><div class="chips">';
   const avail = seat => (D.mode === "miss" ? missList().some(x => seat === "any" || x.p.hero === seat) : spotsFor(D.mode, seat).length > 0);
   for (const p of ["any"].concat(POS)) s += '<button class="chip' + (D.seat === p ? " sel" : "") + '" data-a="dr-seat" data-v="' + p + '"' + (avail(p) ? "" : " disabled") + ">" + (p === "any" ? "Any" : p) + "</button>";
-  s += "</div></div>" + statsHTML() + "</section>";
+  s += "</div></div>";
+  }
+  s+="</section>";
 
   const q = D.q;
   if (!q) return s + '<section class="card"><p class="note">' + (D.mode === "miss" ? "No misses left for this seat. Nice work." : "There is no " + esc((SCN[D.mode] || "").toLowerCase()) + " spot from that seat. Pick another seat.") + "</p></section>" + foot();
   const t = table(q.p), name = PE.className(q.i);
   s += '<section class="card dr-spot"><h2>' + esc(q.p.hero) + "<small>" + esc(SCN[q.p.sc]) + "</small></h2>";
-  s += '<p class="ctx">' + esc(situation(q.p)) + "</p>" + cardsHTML(q.cards);
+  s += '<p class="ctx">' + esc((straddle?ORDER.at(-1)+" straddles $1. ":"")+situation(q.p)) + "</p>" + cardsHTML(q.cards);
   if (!D.ans) {
     s += '<div class="dr-acts">' + actions(q.p).map(([k, l]) => '<button class="btn' + (k === "f" ? " alt" : "") + '" data-a="dr-ans" data-v="' + k + '">' + esc(l) + "</button>").join("") + "</div>";
   } else {
@@ -218,14 +257,21 @@ function html() {
     s += '<button class="btn" data-a="dr-next">Next hand</button>';
     s += "<details" + (a.g === "right" ? "" : " open") + '><summary>' + esc(spotName(q.p)) + " chart</summary>" + gridHTML(t, q.i) + legendHTML(q.p, t) + "</details>";
   }
-  return s + "</section>" + bySeatHTML() + foot();
+  return s + "</section>" + statsHTML() + bySeatHTML() + foot();
 }
 function foot() {
-  return '<p class="foot">Answers come from this app\'s own preflop charts, the same ones on the Charts tab: 6-max cash, $25 stacks (50 big blinds), no rake, with estimated ranges and restricted 50bb re-raise calculations. Sizes: open to $1.25 ($1.50 from the small blind), 3-bet to $3.75 in position and $5.00 from the blinds ($4.50 BB vs SB), 4-bets all-in. For a mixed hand, any action the chart takes at least 40% of the time counts as right, and 15% to 40% counts as fine. Hands in the range and just outside it come up more often than clear folds. Drill stats are included in your backup.</p>';
+  return '<p class="foot">50bb cash · No rake · $0.25 chips. Grades use the 50bb preflop model and estimated call values. Misses and seat accuracy follow this table setting. The streak covers all tables.</p>';
 }
 
 /* ---------- styles ---------- */
 const css = `
+.dr-filter{background:var(--sunk);border:1px solid var(--line);border-radius:13px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;min-height:44px;text-align:left;font-size:14px}
+.dr-filter span{color:var(--call);font-weight:650}
+.dr-group{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px}
+.dr-group .chip{font-size:14px;padding:6px 2px;min-height:44px}
+.dr-cards{padding:18px 0 24px;background:radial-gradient(ellipse,#0c5157a1,transparent 70%)}
+.dr-cards .pc{width:68px;height:94px}.dr-cards .pc:first-child{transform:rotate(-7deg)}.dr-cards .pc+ .pc{transform:rotate(7deg)}
+
 .dr-cards{display:flex;gap:10px;justify-content:center;padding:4px 0}
 .dr-acts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
 .dr-acts .btn{padding:10px 6px;font-size:15px}
@@ -256,11 +302,14 @@ try { const st = document.createElement("style"); st.textContent = css; document
 
 const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="0.8"/></svg>';
 const H = {
+  "dr-filters"(){D.filters=!D.filters},
+  "dr-size"(v){setTable(+v,straddle)},
+  "dr-straddle"(v){setTable(size,v||"")},
   "dr-mode"(v) { if (D.mode !== v) { D.mode = v; D.q = null; } },
   "dr-seat"(v) { if (D.seat !== v) { D.seat = v; D.q = null; } },
-  "dr-ans"(v) { answer(v); },
+  "dr-ans"(v) {D.filters=false;answer(v);},
   "dr-next"() { deal(); },
   "dr-reset"(v) { if (v === "ask") D.reset = true; else if (v === "yes") { S = blank(); save(); D.reset = false; if (D.mode === "miss") { D.mode = "mix"; D.q = null; } } else D.reset = false; }
 };
-window.Drills = {valid, snapshot:()=>JSON.parse(JSON.stringify(S)),restore:s=>{if(valid(s)){S=s;D.q=D.ans=null;D.mode="mix";D.seat="any"}}, html, H, ICON, _test: { D, get S() { return S; }, SPOTS, deal, answer, mix, table, grade } };
+window.Drills = {valid, snapshot:()=>JSON.parse(JSON.stringify(S)),restore:s=>{if(valid(s)){S=s;D.q=D.ans=null;D.mode="mix";D.seat="any"}}, html, H, ICON, _test: { D, get S() { return S; }, get SPOTS(){return SPOTS}, setTable, actions, situation, deal, answer, mix, table, grade } };
 })();

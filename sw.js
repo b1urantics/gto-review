@@ -1,5 +1,5 @@
 // Install the entire app as one revision. Leave unrelated projects on this origin alone.
-const CACHE = "gto-review-v20";
+const CACHE = "gto-review-v21-6";
 const ROOT = self.registration.scope;
 const CORE = ["index.html","drills.js","manifest.webmanifest","apple-touch-icon.png","icon-192.png","icon-512.png"];
 const shell = new Set(CORE.map(file => new URL(file, ROOT).href));
@@ -12,7 +12,7 @@ self.addEventListener("install", event => {
 });
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
-    const old = (await caches.keys()).filter(key => /^gto-review-v\d+$/.test(key) && key !== CACHE);
+    const old = (await caches.keys()).filter(key => /^gto-review-v\d+(?:-\d+)?$/.test(key) && key !== CACHE);
     await Promise.all(old.map(key => caches.delete(key)));
     await self.clients.claim();
   })());
