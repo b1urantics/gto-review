@@ -1,5 +1,5 @@
 // Install the entire app as one revision. Leave unrelated projects on this origin alone.
-const CACHE = "gto-review-v26-1";
+const CACHE = "gto-review-v26-2";
 const ROOT = self.registration.scope;
 const CORE = ["index.html","drills.js","native.js","mtt.js","mttui.js","manifest.webmanifest","apple-touch-icon.png","icon-192.png","icon-512.png"];
 const shell = new Set(CORE.map(file => new URL(file, ROOT).href));

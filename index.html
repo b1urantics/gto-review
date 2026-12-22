@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="GTO Review">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=26-1">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=26-1">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=26-2">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=26-2">
 <meta name="theme-color" content="#06101d">
 <title>GTO Bot</title>
 <style>
@@ -4835,7 +4835,7 @@ async function checkOffline(){
     if(!navigator.serviceWorker?.controller||!window.caches){
       status("No active service worker yet. Open online and retry after reloading.");return;
     }
-    const version="gto-review-v26-1";
+    const version="gto-review-v26-2";
     if(!await window.caches.has(version)){status("This release is not cached. Reload online after the update.");return}
     const c=await window.caches.open(version),files=["index.html","drills.js","mtt.js","mttui.js","native.js","manifest.webmanifest","apple-touch-icon.png","icon-192.png","icon-512.png"];
     const found=await Promise.all(files.map(f=>c.match(new URL(f,location.href).href)));
