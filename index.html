@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="GTO Review">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=26-2">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=26-2">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=27-1">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=27-1">
 <meta name="theme-color" content="#06101d">
 <title>GTO Bot</title>
 <style>
@@ -143,6 +143,8 @@ main{display:flex;flex-direction:column;gap:14px}
 .qsz button.sel{border-color:var(--gold2);background:rgba(233,196,106,.16)}
 .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .keypad button{min-height:54px;border:1px solid var(--line);background:var(--surface2);border-radius:13px;font:600 22px var(--font-mono)}
+.qb{display:flex;flex-direction:column;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.qb .lbl{margin:0}.qb .lbl small{font-weight:500;opacity:.75;text-transform:none;letter-spacing:0;margin-left:6px}.qb .qsz{grid-template-columns:repeat(5,1fr);gap:6px}.qb .qsz button b{font-size:14.5px;font-family:var(--font-mono);color:var(--gold2)}.qb .qsz button{touch-action:manipulation}
+.qchips{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.qkeys{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.qchips button,.qkeys button{min-height:46px;border:1px solid var(--line);background:var(--surface2);border-radius:12px;font:600 15px var(--font-mono);touch-action:manipulation;padding:2px}.qchips button{min-height:56px;font-size:17px}.qchips .up{background:rgba(108,222,179,.14);border-color:rgba(108,222,179,.45);color:#a2f3d2}.qchips .dn{color:#ffb4a2;min-height:50px}.qchips button[disabled]{opacity:.35}.qkeys button{font-size:21px;min-height:48px}.qchips button:active,.qkeys button:active,.qb .qsz button:active{background:rgba(233,196,106,.22)}.qgo{min-height:54px;font-size:17px;font-weight:700;width:100%}.qgo[disabled]{opacity:.55}
 .keypad button:active,.qsz button:active{background:var(--sunk)}
 .cam .camov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .foot{font-size:13px;color:#6F857A;margin:6px 4px 0;line-height:1.55}
@@ -4526,6 +4528,22 @@ function sizingPanel(title, presets, z, max, min) {   // big quick sizes, a live
   s += '<div class="adj six" role="group" aria-label="Add or take off chips">' + [0.25, 0.5, 1, 5, 10, -0.25, -1, -5].map(v => '<button data-a="sizeadj" data-max="' + max + '" data-v="' + v + '"' + (v > 0 ? ' class="plus"' : "") + ">" + (v > 0 ? "+" : "−") + (Math.abs(v) < 1 ? Math.round(Math.abs(v) * 100) + "¢" : "$" + Math.abs(v)) + "</button>").join("") + "</div>";
   return s + '<div class="rowbtns"><button class="btn" id="size-ok" data-a="size-ok">' + sizeOkLabel(z) + '</button><button class="btn alt" data-a="size-cancel">Cancel</button></div></div>';
 }
+/* An opponent's bet or raise goes in from the action card itself. An amount button records it at once; the chips and keys build any other amount. */
+function quickSizes(n, kind, s, unit) {
+  const big = n.stack - 0.01, out = [], add = (v, note) => { v = rC(v, n.stack); if (v < n.minTo - 0.001 || v >= big || out.some(x => Math.abs(x[0] - v) < 0.01)) return; out.push([v, note]); };
+  if (kind === "open") { const pl = sesOn() && SES.roster[sesMap().byPos[n.seat]]; if (pl && pl.s.openN >= 3) add(pl.s.openS / pl.s.openN * unit, "usual"); for (const m of [2.5, 3, 4, 5]) add(m * unit, m + " bb"); }
+  else if (kind === "raise") { const b = s === "pre" ? n.bet : n.theirs; add(n.minTo, "min"); for (const m of [2.5, 3, 4]) add(b * m, m + "x"); }
+  else for (const [f, l] of [[0.33, "⅓ pot"], [0.5, "½ pot"], [0.75, "¾ pot"], [1, "pot"]]) add(n.pot * f, l);
+  return out.slice(0, 4).sort((a, b) => a[0] - b[0]).concat([[n.stack, "all-in"]]);
+}
+function quickBet(n, kind, s, who, unit) {
+  const z = state.ui.sizing && state.ui.sizing.inline && state.ui.sizing.s === s ? state.ui.sizing : null, type = kind === "bet" ? "bet" : "raise", amt = z ? rC(z.amt, n.stack) : 0, ok = amt >= n.minTo - 0.001, at = ' data-s="' + s + '" data-t="' + type + '" data-max="' + n.stack + '"';
+  const adj = [0.25, 0.5, 1, 5, 10], step = g => adj.map(v => '<button data-a="qchip"' + at + ' data-v="' + g * v + '" class="' + (g > 0 ? "up" : "dn") + '"' + (g < 0 && !amt ? " disabled" : "") + ">" + (g > 0 ? "+" : "−") + (v < 1 ? v * 100 + "¢" : "$" + v) + "</button>").join("");
+  let h = '<div class="qb"><p class="lbl">' + esc(who) + (type === "bet" ? " bets" : " raises to") + ' <small>' + (type === "bet" ? "add up the amount" : "add up their total") + '</small></p><div class="qchips" role="group" aria-label="Add or take off chips">' + step(1) + step(-1) + "</div>";
+  h += '<button class="btn qgo" id="size-ok" data-a="size-ok"' + (ok ? "" : " disabled") + ">" + (!amt ? "$0.00 · tap + to add" : ok ? (type === "bet" ? "Bet " : "Raise to ") + PE.bb(amt) : PE.bb(amt) + " · minimum is " + PE.bb(n.minTo)) + "</button>";
+  h += '<div class="qsz" role="group" aria-label="One tap amounts">' + quickSizes(n, kind, s, unit).map(x => '<button data-a="qamt"' + at + ' data-v="' + x[0] + '"><b>' + PE.bb(x[0]) + "</b><span>" + x[1] + "</span></button>").join("") + "</div>";
+  return h + '<div class="qkeys" role="group" aria-label="Type the amount in dollars">' + ["1", "2", "3", "4", "5", "del", "6", "7", "8", "9", "0", "."].map(k => '<button data-a="qkey"' + at + ' data-v="' + k + '"' + (k === "del" ? ' aria-label="Delete">⌫' : ">" + k) + "</button>").join("") + "</div></div>";
+}
 function sizeOkLabel(z) { return (z.type === "bet" ? "Bet " : "Raise to ") + (z.amt > 0 ? PE.bb(z.amt) : "…"); }   // PE.bb shows the amount rounded to the chip it will go in as
 function preCard(A) {
   const pre = A.pre, hero = state.hand.heroPos;
@@ -4541,7 +4559,7 @@ function preCard(A) {
   if (pre.next && (pre.status === "input" || sesOn())) {
     const n = pre.next, me = n.seat === hero, z = state.ui.sizing;
     if (me && n.d) s += recCard(n.d, "pre-next", false);
-    if (z && z.s === "pre") {
+    if (z && z.s === "pre" && !z.inline) {
       const presets = n.bet <= pre.unit ? [2.5, 3, 4, 5].map(v => [PE.bb(v * pre.unit), v * pre.unit]) : [2.5, 3, 4].map(m => [m + "x", r1(Math.min(n.stack,n.bet*m))]);
       presets.push(["All-in",n.stack]);
       if (sesOn() && n.bet <= pre.unit) { const pl = SES.roster[sesMap().byPos[n.seat]]; if (pl && pl.s.openN >= 3) presets.unshift([esc(pl.name) + "'s usual", r1(pl.s.openS / pl.s.openN * pre.unit)]); }
@@ -4554,10 +4572,10 @@ function preCard(A) {
       if (me && n.d && n.d.rec && !(n.d.pick && n.d.pick.hold)) s += '<button class="chip go" data-a="dorec" data-s="pre">' + (BOT.on ? "✓ Done, the bot did this" : "✓ I did the best play") + "</button>";
       if (n.toCall > 0) s += b("fold", "Fold");
       s += b("call", n.toCall <= 0 ? "Check" : n.limpable ? (n.seat === "SB" && pre.unit === 1 ? "Complete " : "Limp ") + PE.bb(n.toCall) : "Call " + PE.bb(n.toCall));
-      if(n.canRaise)s += b("raise", "Raise…");
+      if(n.canRaise && me)s += b("raise", "Raise…");
       if (!me) s += '<button class="chip ghost" data-a="skip">' + (n.heroPending ? sesOn()?"Folds to bot":"Folds to me" : "Everyone else folds") + "</button>";
       }
-      s += "</div></div>";
+      s += "</div>" + (!me && n.canRaise ? quickBet(n, n.bet <= pre.unit ? "open" : "raise", "pre", nameAt(n.seat), pre.unit) : "") + "</div>";
     }
   }
   if (pre.note) s += '<p class="note">' + esc(pre.note) + "</p>";
@@ -4581,7 +4599,7 @@ function streetCard(S, post, isLast) {
   if (S.next && isLast) {
     const n = S.next, z = state.ui.sizing, me = n.me, v = n.who;
     if (me && n.d) s += recCard(n.d, "p" + S.s + "-next", false);
-    if (z && z.s === S.s) {
+    if (z && z.s === S.s && !z.inline) {
       const presets = z.type === "bet" ? [25, 33, 50, 66, 75, 100, 150].map(p => [p + "%", r1(Math.min(n.stack, n.pot * p / 100))]) : [2.5, 3, 4].map(m => [m + "x", r1(Math.min(n.stack, n.theirs * m))]);
       presets.push(["All-in", n.stack]);
       s += sizingPanel(z.type === "bet" ? (me ? (sesOn() ? "The bot bets" : "You bet") : nameAt(v) + " bets") + " how much?" : (me ? (sesOn() ? "The bot raises" : "You raise") : nameAt(v) + " raises") + " to how much in total?", presets, z, r1(n.stack),n.minTo);
@@ -4591,11 +4609,10 @@ function streetCard(S, post, isLast) {
       if (me && BOT.on && n.d && n.d.rec) s += n.d.pick && n.d.pick.hold ? '<button class="chip go" disabled>Thinking…</button>' : '<button class="chip go" data-a="dorec" data-s="' + S.s + '">Record bot action</button>';   // you always play the bot's choice, so that is the only button
       else {
       if (me && n.d && n.d.rec && !(n.d.pick && n.d.pick.hold)) s += '<button class="chip go" data-a="dorec" data-s="' + S.s + '">' + (BOT.on ? "✓ Done, the bot did this" : "✓ I did the best play") + "</button>";
-      const q = (f, l) => '<button class="chip" data-a="qbet" data-s="' + S.s + '" data-v="' + f + '">' + l + " " + PE.bb(Math.max(n.minTo,r1(Math.min(n.stack,n.pot*f)))) + "</button>";
-      if (n.toCall <= 0) s += b("check", "Check") + (!me && n.canRaise ? q(0.33, "Bet ⅓") + q(0.5, "Bet ½") + q(0.66, "Bet ⅔") + q(1, "Bet pot") : "") + (n.canRaise ? b("bet", me ? "Bet…" : "Other bet…") : "") + (!me && post.order.length > 2 ? '<button class="chip ghost" data-a="chkto">Everyone checks to ' + (sesOn() ? "the bot" : "me") + "</button>" : "");
-      else s += b("fold", "Fold") + b("call", "Call " + PE.bb(Math.min(n.toCall, n.behind))) + (!me && n.canRaise ? '<button class="chip" data-a="qraise" data-s="' + S.s + '">Raise 3x ' + PE.bb(r1(Math.min(n.stack, n.theirs * 3))) + "</button>" : "") + (n.canRaise ? b("raise", me ? "Raise…" : "Other raise…") : "");
+      if (n.toCall <= 0) s += b("check", "Check") + (n.canRaise && me ? b("bet", "Bet…") : "") + (!me && post.order.length > 2 ? '<button class="chip ghost" data-a="chkto">Everyone checks to ' + (sesOn() ? "the bot" : "me") + "</button>" : "");
+      else s += b("fold", "Fold") + b("call", "Call " + PE.bb(Math.min(n.toCall, n.behind))) + (n.canRaise && me ? b("raise", "Raise…") : "");
       }
-      s += "</div></div>";
+      s += "</div>" + (!me && n.canRaise ? quickBet(n, n.toCall <= 0 ? "bet" : "raise", S.s, nameAt(v)) : "") + "</div>";
     }
   }
   if (hd.acts.length && isLast) s += '<button class="link" data-a="undo" data-s="' + S.s + '">Undo last action</button>';
@@ -4835,7 +4852,7 @@ async function checkOffline(){
     if(!navigator.serviceWorker?.controller||!window.caches){
       status("No active service worker yet. Open online and retry after reloading.");return;
     }
-    const version="gto-review-v26-2";
+    const version="gto-review-v27-1";
     if(!await window.caches.has(version)){status("This release is not cached. Reload online after the update.");return}
     const c=await window.caches.open(version),files=["index.html","drills.js","mtt.js","mttui.js","native.js","manifest.webmanifest","apple-touch-icon.png","icon-192.png","icon-512.png"];
     const found=await Promise.all(files.map(f=>c.match(new URL(f,location.href).href)));
@@ -4952,7 +4969,7 @@ function bankrollTab() {
   if (rows.length > shown.length) s += '<button class="chip ghost" data-a="br-all">Show all ' + rows.length + " sessions</button>";
   return s + "</section>" + brBackup();
 }
-function brBackup() { return '<section class="card"><h2>Backup<small>Players, sessions and results</small></h2>' + backupPanel(!!SES.s) + '<div class="sizing"><h2>Offline access<small>Version 26</small></h2><p class="note" id="offline-status" role="status">'+esc(offlineStatus)+'</p><button class="chip" data-a="offline">Check cached files</button></div></section>'; }
+function brBackup() { return '<section class="card"><h2>Backup<small>Players, sessions and results</small></h2>' + backupPanel(!!SES.s) + '<div class="sizing"><h2>Offline access<small>Version 27</small></h2><p class="note" id="offline-status" role="status">'+esc(offlineStatus)+'</p><button class="chip" data-a="offline">Check cached files</button></div></section>'; }
 function brFieldInput(id, val) {
   if (id === "br-start") { BR.startEdit = val; return; }
   if (!BR.f) return; const k = id.slice(3); if (["date", "hours", "stakes", "buyin", "cashout", "notes"].indexOf(k) < 0) return;
@@ -5738,6 +5755,7 @@ function touch() {
   // A changed hand can have different eligible players and pot boundaries.
   if(sesOn()){SES.win=[];SES.side=[]; BOT.reveal=false;BOT.why=false;state.ui.recovered=false}
 }
+function quickZ(el) { const s = el.dataset.s === "pre" ? "pre" : +el.dataset.s, z = state.ui.sizing; return z && z.inline && z.s === s ? z : (state.ui.sizing = { s, type: el.dataset.t, amt: 0, txt: null, fresh: true, inline: true }); }
 function pushAct(s, a) {
   const S = state.A && state.A.post && state.A.post.streets[s]; if (!S || !S.next) return;
   if(a.type==="bet"||a.type==="raise"){
@@ -5968,6 +5986,9 @@ const H = {
     else if (t === "raise") state.ui.sizing = { s, type: "raise", amt: r1(Math.min(n.stack, n.theirs * 3)) };
     else pushAct(s, { type: t });
   },
+  qamt(v, el) { const t = el.dataset.t, s = el.dataset.s; if (s === "pre") prePush({ type: "raise", amt: +v }); else pushAct(+s, { type: t, amt: +v }); },
+  qkey(v, el) { quickZ(el); H.key(v, el); },
+  qchip(v, el) { const z = quickZ(el); H.sizeadj(v, el); z.txt = null; },
   size(v) { state.ui.sizing.amt = +v; state.ui.sizing.fresh = true; },
   "size-cancel"() { state.ui.sizing = null; },
   "size-ok"() {
