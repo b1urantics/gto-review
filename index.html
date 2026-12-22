@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="GTO Review">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=25-1">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=25-1">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=26-1">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=26-1">
 <meta name="theme-color" content="#06101d">
 <title>GTO Bot</title>
 <style>
@@ -1521,6 +1521,38 @@ function applyCall(R, frac, street, allIn, mw, pq) {
   const q = positions(R), cont = Math.max(continueFloor(pq,frac),Math.min(0.97, Math.max(0.3, Math.min(0.92, 1 / (1 + frac))) * (mw ? 0.8 : 1) * (pq && pq.cf >= 0.4 ? clamp(1 + (0.45 - pq.ftb) * 0.8 * pq.cf, 0.75, 1.25) : 1)));
   for (let i = 0; i < R.n; i++) { if (q[i] > cont) R.w[i] *= 0.03; else if (!allIn && q[i] <= 0.06) R.w[i] *= street < 2 ? 0.5 : 0.6; }
 }
+/* Ranges carried from street to street by the solver. After a flop or turn is solved, the strategy found for both players says how often every hand takes
+   each action, so the next street starts from those ranges instead of rules of thumb. The hero follows the solver, so its range uses the solution alone.
+   Real opponents do not, so theirs is a blend with the betting model above. */
+const learned = new Map(); let learnSeq = 0, LEARN_V = 0.3;
+function learn(key, res, id) {
+  if (!res || !res.nodes || !res.nodes.length) return; const L = learned.get(key) || []; L.unshift({ id: id || ++learnSeq, nodes: res.nodes, combos: res.combos }); if (L.length > 3) L.pop();
+  learned.delete(key); learned.set(key, L); if (learned.size > 24) learned.delete(learned.keys().next().value);
+}
+function learnedPlay(key, path, act, isHero, S) {   // how often each solved hand makes this play here
+  const L = learned.get(key); if (!L) return null;
+  const near = (x, a) => x.type === a.type && (x.amt == null || a.amt == null || Math.abs(x.amt - Math.min(S, a.amt)) < 0.011);
+  for (const r of L) for (const N of r.nodes) {
+    if (N.hero !== isHero || N.path.length !== path.length || !N.path.every((x, i) => near(x, path[i]))) continue;
+    const k = N.acts.findIndex(x => near(x, act)); if (k < 0) continue; const C = isHero ? r.combos.H : r.combos.V, n = C.c1.length; return { id: r.id, c1: C.c1, c2: C.c2, p: N.f.subarray(k * n, (k + 1) * n) };
+  }
+  return null;
+}
+function carry(R, w0, sol, eq, board, lam) {
+  const n = R.n, at = new Map(); for (let i = 0; i < sol.p.length; i++) at.set(Math.min(sol.c1[i], sol.c2[i]) * 64 + Math.max(sol.c1[i], sol.c2[i]), sol.p[i]);
+  const s = new Float32Array(n).fill(-1), miss = [], G = new Map(), grp = i => { const d = describe([R.c1[i], R.c2[i]], board); return d.tier * 2 + (d.strongDraw ? 1 : 0); };
+  for (let i = 0; i < n; i++) { if (!(w0[i] > 0)) continue; const v = at.get(Math.min(R.c1[i], R.c2[i]) * 64 + Math.max(R.c1[i], R.c2[i])); if (v !== undefined) s[i] = v; else miss.push(i); }
+  if (miss.length) {   // hands the solve left out follow the nearest solved hands of the same kind
+    const all = []; for (let i = 0; i < n; i++) if (s[i] >= 0) { const g = grp(i), x = [eq[i], s[i]]; all.push(x); (G.get(g) || G.set(g, []).get(g)).push(x); }
+    const val = []; for (const i of miss) { let P = G.get(grp(i)); if (!P || P.length < 3) P = all; let t = 0, z = 0; for (const [e, v] of P) { const d = (e - eq[i]) / 0.04, k = Math.exp(-d * d) + 1e-9; t += k * v; z += k; } val.push(z > 0 ? t / z : 0.5); }
+    miss.forEach((i, q) => (s[i] = val[q]));
+  }
+  let m0 = 0, mh = 0, ms = 0; for (let i = 0; i < n; i++) if (w0[i] > 0) { m0 += w0[i]; mh += R.w[i]; ms += w0[i] * s[i]; }
+  if (!(ms > 0.002 * m0)) return false;   // the solution almost never does this: keep the betting model
+  const a = lam * m0 / ms, b = mh > 0 ? (1 - lam) * m0 / mh : 0; let mx = 0;
+  for (let i = 0; i < n; i++) { if (w0[i] > 0) R.w[i] = a * w0[i] * s[i] + b * R.w[i]; if (R.w[i] > mx) mx = R.w[i]; }
+  if (mx > 0) for (let i = 0; i < n; i++) R.w[i] /= mx; return true;
+}
 function applyCheck(R, mult, top) { const q = positions(R); for (let i = 0; i < R.n; i++) if (q[i] <= top) R.w[i] *= mult; }
 
 /* ---------- per-street equities ---------- */
@@ -2581,7 +2613,7 @@ function analyzePost(hand, P) {
     if (s === 0) { HR = makeRange(P.heroW, board); for (const v of P.villains) VR[v] = makeRange(P.villW[v], board); }
     else { const x = cs[0]; for (const R of [HR].concat(P.villains.map(v => VR[v]))) for (let i = 0; i < R.n; i++) if (R.c1[i] === x || R.c2[i] === x) R.w[i] = 0; }
     key.push(cs.join());
-    const calcs = {}, sHavg = new Float64Array(HR.n); let runs = 1;
+    const lids = [], calcs = {}, sHavg = new Float64Array(HR.n); let runs = 1;
     const vill0 = alive.filter(p => p !== hs);
     for (const v of vill0) { const c = streetCalcMemo(key.join("|") + "|" + v, board.slice(), hero, HR, VR[v],vill0.length>1); calcs[v] = c; VR[v].order = c.orderV; runs = c.runs; for (let i = 0; i < HR.n; i++) sHavg[i] += c.sH[i] / vill0.length; }
     HR.order = Array.from({ length: HR.n }, (_, i) => i).sort((a, b) => sHavg[b] - sHavg[a]);
@@ -2657,7 +2689,7 @@ function analyzePost(hand, P) {
       if (s === 2 && out.solver) out.solver.path.push({type:a.type,amt:amt==null?undefined:Math.min(amt,effective)});
       if (s === 1 && out.turnSolver) out.turnSolver.path.push({type:a.type,amt:amt==null?undefined:Math.min(amt,effective)});
       if (s === 0 && out.flopSolver) out.flopSolver.path.push({type:a.type,amt:amt==null?undefined:Math.min(amt,effective)});
-      const R = n === hs ? HR : VR[n], isLast = alive[alive.length - 1] === n;
+      const R = n === hs ? HR : VR[n], isLast = alive[alive.length - 1] === n, lsp = learned.size && a.type !== "fold" ? (s === 0 ? out.flopSolver : s === 1 ? out.turnSolver : null) : null, lsol = lsp ? learnedPlay(lsp.key, lsp.path.slice(0, -1), lsp.path[lsp.path.length - 1], n === hs, lsp.stack) : null, lw = lsol ? Float32Array.from(R.w) : null;
       if (a.type === "check") { if (init === n) applyCheck(R, isLast ? 0.4 : 0.6, 0.25); else if (isLast) applyCheck(R, 0.5, 0.22); else if (init === null) applyCheck(R, 0.75, 0.2); }
       else if ((a.type === "bet" || a.type === "raise") && n !== hs && (s === 0 ? out.flopSolver : s === 1 ? out.turnSolver : out.solver)) {
         const sp = s === 0 ? out.flopSolver : s === 1 ? out.turnSolver : out.solver, w0 = Float32Array.from(R.w), up = a.type === "raise";
@@ -2669,6 +2701,7 @@ function analyzePost(hand, P) {
       else if (a.type === "raise") { applyBet(R, (amt - bet) / (potNow + toCall), s, true, alive.length > 2, n !== hs && PROF ? PROF[n] : null); inc=Math.max(inc,amt-bet); contrib[n] = amt; bet = amt; for (const p in acted) delete acted[p]; lastAgg = n; }
       else if (a.type === "call") { applyCall(R, toCall / Math.max(0.5, potNow - toCall), s, bet >= caps[n] - 0.01, alive.length > 2, n !== hs && PROF ? PROF[n] : null); contrib[n] += toCall; }
       else { alive = alive.filter(p => p !== n); if (n === hs) ended = true; }
+      if (lsol && carry(R, lw, lsol, n === hs ? calcs[P.villains.find(p => p !== hs && calcs[p])].sH : calcs[n].sV, board, n === hs ? 1 : LEARN_V)) lids.push(lsol.id);
       at[n]=bet; acted[n] = true; ptr = (ord.indexOf(n) + 1) % ord.length; S.log.push(entry); used = i + 1;
       if (ended || alive.length < 2) { ended = true; break; }
     }
@@ -2680,7 +2713,7 @@ function analyzePost(hand, P) {
       if (n === hs) { S.next.d = decide(ctx(true)); out.decisions.push(S.next.d); if (s === 2 && out.solver) { S.next.d.solverIdx = heroN++; S.next.d.pending = true; S.next.d.riverLen = out.solver.path.length; } if (s === 1 && out.turnSolver) { S.next.d.turnIdx = heroN++; S.next.d.turnLen = out.turnSolver.path.length; } if (s === 0 && out.flopSolver) { S.next.d.flopIdx = heroN++; S.next.d.flopLen = out.flopSolver.path.length; } }
       out.status = "action"; out.alive = alive.slice(); return out;
     }
-    S.done = true; pot += sum(); for(const p of ord){caps[p]-=contrib[p]; invested[p]+=contrib[p];} stack=caps[hs]; init = lastAgg; key.push(JSON.stringify(acts.slice(0, used)));
+    S.done = true; pot += sum(); for(const p of ord){caps[p]-=contrib[p]; invested[p]+=contrib[p];} stack=caps[hs]; init = lastAgg; key.push(JSON.stringify(acts.slice(0, used)) + (lids.length ? "~" + lids.join(".") : ""));
     if (alive.filter(p=>caps[p]>0).length<2) { out.status = "allin"; out.endNote = "All the chips are in. No more decisions."; { out.alive = alive.slice(); return out; } }
   }
   out.status = "showdown"; out.endNote = "Showdown. Final pot " + bb(pot) + "."; out.alive = alive.slice(); return out;
@@ -3303,7 +3336,7 @@ function solverLookup(res, path, S) {
   for (const m of res.map) if (m.path.length === path.length && m.path.every((x, i) => near(x, path[i]))) return { acts: m.acts, reach: m.reach };
   return null;
 }
-root.PE = { coversPath, brCall, fromBook, coverAction, settle, rights, chip, solveStore, solveAll, solverLookup, deepSolverCreate, thinHands, sampleCards, seatsFor, solveRiver, solveRiverSpot, solveCached, solverHands, RANKS, SUITS, POS, BBV, cardStr, classIdx, className, parseRange, rangePct, evaluate, describe, texture, preflop, analyze, chart, RFI, bb, pct };
+root.PE = { learn, set learnV(x) { LEARN_V = x; }, coversPath, brCall, fromBook, coverAction, settle, rights, chip, solveStore, solveAll, solverLookup, deepSolverCreate, thinHands, sampleCards, seatsFor, solveRiver, solveRiverSpot, solveCached, solverHands, RANKS, SUITS, POS, BBV, cardStr, classIdx, className, parseRange, rangePct, evaluate, describe, texture, preflop, analyze, chart, RFI, bb, pct };
 })(typeof window !== "undefined" ? window : globalThis);
 
 </script>
@@ -3467,7 +3500,7 @@ const nativeSource = () => NAT ? "\n" + window.NATIVE.js + "\nconst NB64=" + JSO
 const offBook = (e, r, snap, path) => e.reach != null && e.reach < 0.05 && r.path.length < path.length && (snap.prior || []).some(p => p.n < path.length);
 const solved = new Map(), jobs = { fast: null, brute: null, river: null }, svStopped = new Set();
 const svKey = (street, mode, snap, len) => street + "|" + mode + "|" + snap.key + "|" + JSON.stringify(snap.path.slice(0, len));
-function endJob(mode) { const j = jobs[mode]; if (j) { try { if (j.worker) j.worker.terminate(); if (j.url) URL.revokeObjectURL(j.url); } catch (e) { /* ignore */ } } jobs[mode] = null; }
+function endJob(mode) { const j = jobs[mode]; if (j) { try { if (j.worker) j.worker.terminate(); (j.helpers || []).forEach(w => w.terminate()); if (j.url) URL.revokeObjectURL(j.url); } catch (e) { /* ignore */ } } jobs[mode] = null; }
 function leftText(j) { const el = (Date.now() - j.t0) / 1000; if (j.pct < 0.04 || el < 1.5) return ""; const s = el * (1 - j.pct) / j.pct; return s < 1 ? "" : s < 90 ? "about " + Math.max(1, Math.round(s)) + "s left" : "about " + Math.round(s / 60) + " min left"; }
 function showJob(mode) {
   const j = jobs[mode]; if (!j) return;
@@ -3507,6 +3540,33 @@ function renderSoon() {   // a finished solve must not pull the keyboard away mi
   if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) { if (!renderWait) { renderWait = true; el.addEventListener("blur", () => { renderWait = false; setTimeout(renderSoon, 60); }, { once: true }); } return; }
   render();
 }
+/* Runs inside the solver workers. With two workers each deals half of the next cards and they add up their results every round, so the answer is the same
+   as from one worker, sooner. If anything about that fails, the solve starts over in a single worker. */
+let noShare = false;
+function deepWorker() {
+  self.onmessage = e => {
+    const { spot, opts, stages, me, links } = e.data, K = links.length ? 2 : 1; let last = 0;
+    const say = p => { const n = Date.now(); if (!me && n - last > 150) { last = n; postMessage({ p }); } };
+    const old = () => { const sv = PE.deepSolverCreate(spot, opts); if (!sv) return postMessage({ fail: true }); sv.tick = () => say(sv.progress()); while (!sv.step(1)) { if (sv.iter === 48) postMessage({ preview: sv.result() }); say(sv.progress()); } postMessage({ result: sv.result() }); };
+    const fail = () => { try { if (K > 1) postMessage({ single: true }); else old(); } catch (err) { postMessage({ fail: true, msg: "The solver ran out of room on this device." }); } };
+    const run = i => {
+      if (i >= stages.length) return fail(); let sv = null; const end = i === stages.length - 1;
+      try { sv = createNativeSolver(spot, K > 1 ? { ...stages[i], part: [me, K] } : stages[i], NB64); } catch (err) { sv = null; }
+      if (!sv) return end || K > 1 ? fail() : run(i + 1);
+      const from = end && stages.length > 1 ? 0.06 : 0, to = end ? 1 : 0.06, cut = !end ? 0 : Math.ceil(sv.total / (stages.length > 1 ? 2 : 4));
+      const tell = () => { if (!me && sv.iter === cut) postMessage({ preview: sv.result() }); say(from + (to - from) * sv.progress()); };
+      const done = () => { if (!me) postMessage(end ? { result: sv.result() } : { preview: sv.result() }); if (!end) run(i + 1); };
+      try { if (K > 1) shareSolve(sv, me, me ? [links[i], null] : [null, links[i]], tell, done); else { sv.tick = () => say(from + (to - from) * sv.progress()); while (!sv.step(1)) tell(); done(); } } catch (err) { fail(); }
+    };
+    if (stages.length && typeof createNativeSolver === "function") run(0); else fail();
+  };
+}
+/* A finished flop or turn solve tells the next street which hands each player still has. */
+const LEARNS = []; let learnId = 0;
+function learnFrom(key, res) {
+  if (!res || !res.native || !res.nodes || !res.nodes.length || LEARNS.some(x => x.res === res)) return;
+  const x = { key, res: { nodes: res.nodes, combos: res.combos }, id: ++learnId }; LEARNS.push(x); if (LEARNS.length > 12) LEARNS.shift(); PE.learn(key, x.res, x.id);
+}
 function startJob(street, mode, snap, len) {
   const key = svKey(street, mode, snap, len);
   if (jobs[mode] && jobs[mode].key === key) return;
@@ -3518,16 +3578,19 @@ function startJob(street, mode, snap, len) {
     const r = res && res.list && (res.list.length || (res.map && res.map.length)) ? res : { list: [], failed: msg || "This spot could not be solved." };
     r.mode = mode; r.secs = (Date.now() - job.t0) / 1000; r.snapKey = snap.key; r.path = spot.path; r.street = street;
     if (solved.size > 80) solved.delete(solved.keys().next().value);
-    solved.set(key, r); endJob(mode); renderSoon();
+    solved.set(key, r); endJob(mode); learnFrom(snap.key, r); delete r.nodes; delete r.combos; renderSoon();
   };
   const onMain=()=>setTimeout(()=>finish(null,"Background solving unavailable. Showing the quick estimate."),0);
   try {
-    const src = solverSource() + nativeSource() + "\nself.onmessage=function(e){try{var sv=null;if(e.data.nopts&&typeof createNativeSolver==='function'){try{sv=createNativeSolver(e.data.spot,e.data.nopts,NB64)}catch(x){sv=null}}var cut=sv?Math.ceil(sv.total/4):48;if(!sv)sv=PE.deepSolverCreate(e.data.spot,e.data.opts);if(!sv){postMessage({fail:true});return;}var last=0,say=function(){var n=Date.now();if(n-last>150){last=n;postMessage({p:sv.progress()});}};sv.tick=say;while(!sv.step(1)){if(sv.iter===cut)postMessage({preview:sv.result()});say()}postMessage({result:sv.result()});}catch(err){postMessage({fail:true,msg:'The solver ran out of room on this device.'});}};";
+    const src = solverSource() + nativeSource() + "\n(" + deepWorker + ")();", K = nopts && !noShare && (navigator.hardwareConcurrency || 4) > 1 ? 2 : 1;
+    const stages = nopts ? (mode === "fast" && NAT[street].quick ? [NAT[street].quick, nopts] : [nopts]) : [];
     job.url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
-    const w = (job.worker = new Worker(job.url));
-    w.onmessage = ev => { if (jobs[mode] !== job) return; const m = ev.data; if(m.preview){job.preview=m.preview;renderSoon()}else if (m.result) finish(m.result); else if (m.fail) finish(null, m.msg); else { job.pct = m.p; showJob(mode); } };
-    w.onerror = () => { if (jobs[mode] !== job) return; try { w.terminate(); } catch (e) { /* ignore */ } job.worker = null; onMain(); };
-    w.postMessage({ spot, opts, nopts });
+    const single = () => { if (jobs[mode] !== job) return; noShare = true; endJob(mode); startJob(street, mode, snap, len); };
+    const w = (job.worker = new Worker(job.url)), links = K > 1 ? stages.map(() => new MessageChannel()) : [];
+    w.onmessage = ev => { if (jobs[mode] !== job) return; const m = ev.data; if (m.single) return single(); if(m.preview){job.preview=m.preview;renderSoon()}else if (m.result) finish(m.result); else if (m.fail) finish(null, m.msg); else { job.pct = m.p; showJob(mode); } };
+    w.onerror = () => { if (jobs[mode] !== job) return; if (K > 1) return single(); try { w.terminate(); } catch (e) { /* ignore */ } job.worker = null; onMain(); };
+    if (K > 1) { const v = new Worker(job.url); job.helpers = [v]; v.onmessage = ev => { if (ev.data.single) single(); }; v.onerror = single; const p = links.map(c => c.port2); v.postMessage({ spot, opts, stages, me: 1, links: p }, p); }
+    const p0 = links.map(c => c.port1); w.postMessage({ spot, opts, stages, me: 0, links: p0 }, p0);
   } catch (e) { onMain(); }
 }
 /* Attach solver state to each flop and turn decision, apply the best finished result, and keep the right jobs running.
@@ -3566,7 +3629,7 @@ function solveStreets(A) {
       if (runs("fast")) live.fast = true;
     }
   }
-  if (want) { startJob(want.street, "fast", want.snap, want.len); live.fast = true; }
+  if (want) { const j = jobs.fast; if (j && j.preview && j.street === "flop" && want.street === "turn") { learnFrom(j.snapKey, j.preview); endJob("fast"); setTimeout(renderSoon, 0); return; } startJob(want.street, "fast", want.snap, want.len); live.fast = true; }
   for (const d of P ? P.decisions : []) if (d.sv && !d.solver && d.sv.fast === "off") d.sv.fast = want && want.d === d ? "run" : svStopped.has(d.sv.keys.fast) ? "off" : "wait";
   if(svStopped.size>100)svStopped.delete(svStopped.values().next().value);
   if (jobs.fast && !live.fast) endJob("fast");
@@ -4353,7 +4416,7 @@ function botPick(d, n, pre, r) {
 const waitTag = d => (d.solving ? '<span class="tag wait">Solving the river…</span>' : d.sv && (d.sv.fast === "run" || d.sv.brute === "run") ? '<span class="tag wait">Solving the ' + d.sv.street + "…</span>" : "");
 function recCard(d, id, done) {
   if(done&&sesOn()&&!BOT.reveal)return "";
-  if (d.pick && d.pick.hold && !done) return '<div class="vd fresh"><div class="vh"><span class="pill">Bot plays</span>' + waitTag(d) + '</div><p class="best">Thinking…</p><p class="note">The solver is estimating a mix for this spot. The bot plays its answer as soon as it finishes' + (d.sv && d.sv.street === "flop" ? ", and the flop takes the longest" : "") + ".</p>" + svBox(d, true) + '<div class="chips"><button class="chip" data-a="botnow">' + (d.preview?"Use the "+d.preview+"-iteration answer now":"Play the quick answer now") + '</button></div></div>';
+  if (d.pick && d.pick.hold && !done) return '<div class="vd fresh"><div class="vh"><span class="pill">Bot plays</span>' + waitTag(d) + '</div><p class="best">' + (d.preview ? esc(d.pick.label) : "Thinking…") + '</p><p class="note">' + (d.preview ? "The solver’s first answer. It is still solving in full, so this can change in the next few seconds. Wait for the best answer, or play this one now." : "The solver is working on this spot. Its first answer shows here in about a second.") + "</p>" + svBox(d, true) + '<div class="chips"><button class="chip" data-a="botnow">' + (d.preview?"Play this now":"Play the quick answer now") + '</button></div></div>';
   if (d.pick && !done) {
     let h = '<div class="vd fresh' + (d.pick.exploit ? " exv" : "") + '"><div class="vh"><span class="pill">Bot plays</span>' + (d.pick.exploit ? '<span class="tag ex">Exploit</span>' : d.pick.locked ? '<span class="tag">'+esc(d.pick.method||"Locked")+'</span>' : d.solver ? '<span class="tag">' + d.solverTag + "</span>" : waitTag(d)) + '</div><p class="best">' + esc(d.pick.label) + "</p>";
     if (d.pick.exploit && BOT.why) h += '<div class="exbox"><b>Exploit</b><ul>' + d.pick.reasons.map(x => "<li>" + esc(x) + "</li>").join("") + '</ul><p>Balanced play would be: <strong>' + esc(d.pick.balanced) + "</strong></p></div>";
@@ -4772,7 +4835,7 @@ async function checkOffline(){
     if(!navigator.serviceWorker?.controller||!window.caches){
       status("No active service worker yet. Open online and retry after reloading.");return;
     }
-    const version="gto-review-v25-1";
+    const version="gto-review-v26-1";
     if(!await window.caches.has(version)){status("This release is not cached. Reload online after the update.");return}
     const c=await window.caches.open(version),files=["index.html","drills.js","mtt.js","mttui.js","native.js","manifest.webmanifest","apple-touch-icon.png","icon-192.png","icon-512.png"];
     const found=await Promise.all(files.map(f=>c.match(new URL(f,location.href).href)));
@@ -4889,7 +4952,7 @@ function bankrollTab() {
   if (rows.length > shown.length) s += '<button class="chip ghost" data-a="br-all">Show all ' + rows.length + " sessions</button>";
   return s + "</section>" + brBackup();
 }
-function brBackup() { return '<section class="card"><h2>Backup<small>Players, sessions and results</small></h2>' + backupPanel(!!SES.s) + '<div class="sizing"><h2>Offline access<small>Version 25</small></h2><p class="note" id="offline-status" role="status">'+esc(offlineStatus)+'</p><button class="chip" data-a="offline">Check cached files</button></div></section>'; }
+function brBackup() { return '<section class="card"><h2>Backup<small>Players, sessions and results</small></h2>' + backupPanel(!!SES.s) + '<div class="sizing"><h2>Offline access<small>Version 26</small></h2><p class="note" id="offline-status" role="status">'+esc(offlineStatus)+'</p><button class="chip" data-a="offline">Check cached files</button></div></section>'; }
 function brFieldInput(id, val) {
   if (id === "br-start") { BR.startEdit = val; return; }
   if (!BR.f) return; const k = id.slice(3); if (["date", "hours", "stakes", "buyin", "cashout", "notes"].indexOf(k) < 0) return;
@@ -4959,7 +5022,7 @@ function prepareView(){
       profiles[pos]=engineProfile(SES.roster[id]); names[pos]=SES.roster[id].name;
     }
   }
-  const req={hand:state.example?{...hand,skipQuickSolve:true}:hand,profiles:hasEvidence(profiles)?profiles:{},names},key=JSON.stringify(req);
+  const req={hand:state.example?{...hand,skipQuickSolve:true}:hand,profiles:hasEvidence(profiles)?profiles:{},names},key=JSON.stringify(req)+(hand.streets[1].cards.some(Number.isInteger)?"~"+learnId:"");
   if(calculated.has(key)){
     if(waiting)stopAnalysis();
     prepared=structuredClone(calculated.get(key));app.removeAttribute("aria-busy");return true;
@@ -4975,13 +5038,13 @@ function prepareView(){
     if(!runner){
       const code=document.getElementById("engine-src").textContent+String.raw`
         self.onmessage=e=>{
-          const {key,hand,profiles,names}=e.data;
+          const {key,hand,profiles,names,learns}=e.data;for(const x of learns||[])PE.learn(x.key,x.res,x.id);
           const analysis=PE.analyze(hand);
           const adjusted=Object.keys(profiles).length ? PE.analyze({...hand,profiles,names}) : null;
           self.postMessage({key,analysis,adjusted});
         };`;
       const url=URL.createObjectURL(new Blob([code],{type:"text/javascript"}));
-      try{runner=new Worker(url)}finally{URL.revokeObjectURL(url)}
+      try{runner=new Worker(url);runner.seen=0}finally{URL.revokeObjectURL(url)}
       runner.onmessage=e=>{
         if(e.target!==runner || waiting!==e.data.key)return;
         waiting="";
@@ -4990,7 +5053,7 @@ function prepareView(){
       };
       runner.onerror=e=>{if(e.target===runner)fail()};
     }
-    runner.postMessage({...req,key});
+    const learns=LEARNS.filter(x=>x.id>runner.seen);runner.seen=learnId;runner.postMessage({...req,key,learns});
   }catch{fail()}
   return false;
 }
