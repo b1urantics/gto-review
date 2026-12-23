@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="GTO Review">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=27-1">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=27-1">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=28-1">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=28-1">
 <meta name="theme-color" content="#06101d">
 <title>GTO Bot</title>
 <style>
@@ -145,6 +145,9 @@ main{display:flex;flex-direction:column;gap:14px}
 .keypad button{min-height:54px;border:1px solid var(--line);background:var(--surface2);border-radius:13px;font:600 22px var(--font-mono)}
 .qb{display:flex;flex-direction:column;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.qb .lbl{margin:0}.qb .lbl small{font-weight:500;opacity:.75;text-transform:none;letter-spacing:0;margin-left:6px}.qb .qsz{grid-template-columns:repeat(5,1fr);gap:6px}.qb .qsz button b{font-size:14.5px;font-family:var(--font-mono);color:var(--gold2)}.qb .qsz button{touch-action:manipulation}
 .qchips{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.qkeys{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.qchips button,.qkeys button{min-height:46px;border:1px solid var(--line);background:var(--surface2);border-radius:12px;font:600 15px var(--font-mono);touch-action:manipulation;padding:2px}.qchips button{min-height:56px;font-size:17px}.qchips .up{background:rgba(108,222,179,.14);border-color:rgba(108,222,179,.45);color:#a2f3d2}.qchips .dn{color:#ffb4a2;min-height:50px}.qchips button[disabled]{opacity:.35}.qkeys button{font-size:21px;min-height:48px}.qchips button:active,.qkeys button:active,.qb .qsz button:active{background:rgba(233,196,106,.22)}.qgo{min-height:54px;font-size:17px;font-weight:700;width:100%}.qgo[disabled]{opacity:.55}
+.surow{display:flex;gap:8px;align-items:stretch}.surow .rowp{flex:1;min-width:0}.surow label,.su3 label{position:relative;display:block}.surow label{flex:0 0 92px}.surow label i,.su3 label i{position:absolute;left:11px;bottom:0;height:50px;display:flex;align-items:center;font:600 16px var(--font-mono);color:var(--muted);pointer-events:none}.surow label i{top:0;height:auto}
+.surow input,.su3 input{width:100%;min-width:0;height:50px;border:1px solid var(--line);border-radius:12px;padding:4px 6px 4px 24px;font:600 17px var(--font-mono);color:var(--gold2);background:var(--sunk)}.surow input{height:100%;min-height:50px}.surow input::placeholder,.su3 input::placeholder{color:var(--muted);opacity:.8}
+.sumoney{display:flex;flex-direction:column;gap:10px}.sumoney .lbl,.sumoney .note{margin:0}.su3{display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:8px}.su3 span{display:block;font-size:13px;color:var(--muted);margin-bottom:5px}.note.bad{color:#ffb4a2}
 .keypad button:active,.qsz button:active{background:var(--sunk)}
 .cam .camov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .foot{font-size:13px;color:#6F857A;margin:6px 4px 0;line-height:1.55}
@@ -709,10 +712,16 @@ const vs3Key = (opener, bettor) => (opener === "SB" || opener === "BTN" || betto
 function rangePct(w) { let s = 0; for (let i = 0; i < 169; i++) { const row = Math.floor(i / 13), col = i % 13; s += w[i] * (row === col ? 6 : row < col ? 4 : 12); } return s / 1326; }
 
 const pct = x => Math.round(x * 100) + "%";
-const BBV = 0.5; // cash value of one big blind ($0.25/$0.50 game)
-const CHIP = 0.25; // smallest chip in the game: every amount shown or played is a whole number of chips
-const bb = x => "$" + (Math.round(x * BBV / CHIP) * CHIP).toFixed(2);
-const chipTo = (x, cap) => x >= cap - 0.01 ? cap : Math.min(cap, Math.round(x * BBV / CHIP) * CHIP / BBV);
+let BBV = 0.5, KB = 2, SBB = 0.5; // cash value of one big blind, chips in a big blind, small blind in big blinds (starts as $0.25/$0.50)
+let CHIP = 0.25; // smallest chip in the game: every amount shown or played is a whole number of chips
+const bb = x => "$" + (Math.round(x * KB) * CHIP).toFixed(2);
+/* The chip is the biggest common one that makes both blinds. */
+function setStakes(z) {
+  const s = Math.round((z && z.sb || 0) * 100), b = Math.round((z && z.bb || 0) * 100); if (!(s > 0 && b >= s)) return false;
+  const c = [10000, 2500, 500, 100, 50, 25, 10, 5, 1].find(v => s % v === 0 && b % v === 0); if (b / 100 === BBV && c / 100 === CHIP && s / c / (b / c) === SBB) return true;
+  BBV = b / 100; CHIP = c / 100; KB = b / c; SBB = s / c / KB; for (const m of [btnShortMemo, pfMemo, rsMemo, memo]) m.clear(); return true;
+}
+const chipTo = (x, cap) => x >= cap - 0.01 ? cap : Math.min(cap, Math.round(x * KB) / KB);
 RFI.HSB = parseRange("22+,A2s+,K2s+,Q2s+,J2s+,T2s+,92s+,83s+,73s+,62s+,52s+,42s+,32s,A2o+,K2o+,Q2o+,J4o+,T5o+,95o+,85o+,74o+,64o+,53o+,43o:0.5");
 RFI.HISO = parseRange("66+,A7s+,A9o+,K9s+,KTo+,Q9s+,QJo,J9s+,T9s");
 VS_OPEN.HBB = { HSB: pair({ r: "77+,66:0.5,A9s+,A8s:0.5,A5s,A4s,A3s:0.5,A2s:0.25,ATo+,A9o:0.5,A8o:0.25,A5o:0.25,KTs+,K9s:0.5,K6s:0.5,K5s:0.25,KQo,KJo:0.5,KTo:0.25,QTs+,Q9s:0.5,Q7s:0.25,QJo:0.25,JTs,J9s:0.5,J7s:0.25,T9s:0.5,T8s:0.25,T7s:0.25,98s:0.5,97s:0.5,87s:0.75,86s:0.5,76s,75s:0.25,65s,54s:0.75",
@@ -885,7 +894,7 @@ const reachProduct=(a,b)=>Float32Array.from(a,(x,i)=>x*b[i]);
 const anyTwo=new Float32Array(169).fill(1);
 function lastTwo(st,p,q){
   if(st.limpers || st.order.at(-2)!==p || st.order.at(-1)!==q)return null;
-  const blind=pos=>pos===st.order.at(-1)?st.unit:pos==="SB"?0.5:pos==="BB"?1:0;
+  const blind=pos=>pos===st.order.at(-1)?st.unit:pos==="SB"?SBB:pos==="BB"?1:0;
   const a=blind(p),b=blind(q),d=Math.min(st.limits[p],st.limits[q]);
   if(d<=b||d/st.unit>=14)return null;
   const dead=st.order.slice(0,-2).reduce((z,v)=>z+st.contrib[v],0);
@@ -997,7 +1006,7 @@ function recPre(st, hero, ci, cn) {
       ctx = o + " shoved for " + bb(last.amt) + ". Calling " + bb(call) + " needs " + pct(call / (pot + call)) + " equity against the hands " + o + " shoves from this seat at this depth, so call with about " + pct(rangePct(c)) + " of hands.";
     }
     else if (t && !limped) {
-      r = depthAdj(t.r, depth, "3bet"); c = depthAdj(t.c, depth, "call"); size = Math.min(STACK, Math.round((last.amt * (heroIP ? 3 : 4) + callers * last.amt) * 2) / 2);
+      r = depthAdj(t.r, depth, "3bet"); c = depthAdj(t.c, depth, "call"); size = Math.min(STACK, chip(last.amt * (heroIP ? 3 : 4) + callers * last.amt));
       if (depth < 20 && callers === 0) {
         const O = seatRange(st, o), inv = st.contrib[hero], dead = pot - last.amt - inv;
         const S = reshoveEq(O, last.amt, inv, dead, EFF, [eh, st.eff(o), Math.round(depth * 2), Math.round(last.amt * 4), inv, Math.round(dead * 4), rangePct(O).toFixed(3)].join("|")).S;
@@ -1022,7 +1031,7 @@ function recPre(st, hero, ci, cn) {
     const b3 = R[1].seat, t = fourRange(eh,st.eff(b3),depth);
     rl = "4-bet all-in"; size = STACK; title = hero + " vs " + b3 + " 3-bet";
     if (shove) {
-      const call = Math.min(toCall, STACK - st.contrib[hero]), e3 = st.eff(b3), inv3 = st.unit===2&&st.order.at(-1)===b3?2:b3 === "SB" ? 0.5 : b3 === "BB" ? 1 : 0, dead = pot - st.contrib[hero] - st.contrib[b3];
+      const call = Math.min(toCall, STACK - st.contrib[hero]), e3 = st.eff(b3), inv3 = st.unit===2&&st.order.at(-1)===b3?2:b3 === "SB" ? SBB : b3 === "BB" ? 1 : 0, dead = pot - st.contrib[hero] - st.contrib[b3];
       let V;
       if (depth < 20) { const O = seatRange(st, hero); V = reshoveEq(O, R[0].amt, inv3, dead, EFF, [e3, eh, Math.round(depth * 2), Math.round(R[0].amt * 4), inv3, Math.round(dead * 4), rangePct(O).toFixed(3)].join("|")).S; }
       else if(book){V=book.three;usedBook=true}
@@ -1041,14 +1050,14 @@ function recPre(st, hero, ci, cn) {
       r = maxRange(r, brCall(topRange(q3.b3), fin - add, add, (allinBehind(st, hero) * 0.02 + callers * 0.06) * fin));
       ex.push(who(b3) + " 3-bets " + pct(q3.b3) + " of the time, so the bot 4-bets all-in with more hands against it.");
     }
-    if (!shove && depth > 70) { c = depthAdj(c, depth, "call"); rl = "4-bet"; size = Math.min(STACK, Math.round(last.amt * 2.3 * 2) / 2); depthNote = " With deep stacks the 4-bet is a normal raise instead of a shove, and you can call the 3-bet a little wider in position."; }
+    if (!shove && depth > 70) { c = depthAdj(c, depth, "call"); rl = "4-bet"; size = Math.min(STACK, chip(last.amt * 2.3)); depthNote = " With deep stacks the 4-bet is a normal raise instead of a shove, and you can call the 3-bet a little wider in position."; }
     else if (!shove && depth < 35 && !usedBook) c = depthAdj(c, depth, "call");
     ctx = shove ? b3 + " 3-bet all-in. Calling " + bb(Math.min(toCall, STACK - st.contrib[hero])) + " needs " + pct(Math.min(toCall, STACK - st.contrib[hero]) / (pot + Math.min(toCall, STACK - st.contrib[hero]))) + " equity against the hands " + b3 + " 3-bets all-in here, so call with about " + pct(rangeShare(c, seatRange(st, hero))) + " of the hands you opened." : depth > 70 ? "Facing a 3-bet with " + bb(STACK) + " stacks, you have room to 4-bet smaller or call." : "Facing a 3-bet with " + bb(STACK) + " stacks, the 4-bet is a shove and the calling range is tight.";
   } else if (nR === 2) {
     rl = "4-bet all-in"; size = STACK; title = "Cold vs raise and 3-bet";
     const o3 = st.eff(R[0].seat);
     if (shove) c = COLD4;
-    else if (depth > 70) { r = COLD4; rl = "4-bet"; size = Math.round(last.amt * 2.5 * 2) / 2; if (size >= 0.4 * EFF) { size = STACK; rl = "4-bet all-in"; } }
+    else if (depth > 70) { r = COLD4; rl = "4-bet"; size = chip(last.amt * 2.5); if (size >= 0.4 * EFF) { size = STACK; rl = "4-bet all-in"; } }
     else r = parseRange(/^(BTN|SB|HSB)$/.test(o3) ? "TT+,AQs+,AKo" : o3 === "CO" ? "QQ+,JJ:0.75,AKs,AKo" : o3 === "HJ" ? "QQ+,AKs,AKo" : "QQ+,AKs,AKo:0.5");
     if (!shove && depth < 25) {   // short: a shove is mostly called, so add every hand that is worth the price
       const v = R[1].seat, add = EFF - st.contrib[hero], fin = pot + Math.max(0, EFF - st.contrib[v]) + add;
@@ -1118,7 +1127,7 @@ function recPre(st, hero, ci, cn) {
       let V;
       if (nR === 1) V = nashPush(st.eff(o), Math.min(depth, d));
       else if (nR === 2 && allin && d < 20) {
-        const O = seatRange(st, o), q = last.seat, inv = st.unit === 2 && st.order.at(-1) === q ? 2 : q === "SB" ? 0.5 : q === "BB" ? 1 : 0, dead = Math.max(0, pot - st.contrib[o] - last.amt);
+        const O = seatRange(st, o), q = last.seat, inv = st.unit === 2 && st.order.at(-1) === q ? 2 : q === "SB" ? SBB : q === "BB" ? 1 : 0, dead = Math.max(0, pot - st.contrib[o] - last.amt);
         V = reshoveEq(O, R[0].amt, inv, dead, last.amt, ["price", st.eff(q), st.eff(o), last.amt, R[0].amt, inv, dead, rangePct(O).toFixed(3)].join("|")).S;
       }
       else V = nR === 2 ? seatRange(st, last.seat) : d < 25 ? TIGHT3 : PREMIUM;
@@ -1274,31 +1283,31 @@ function seatRange0(st, real) {
   }
   return (seat === "BB" || seat === "HBB") && !L.some(x => x.t === "limp") ? BBCHECK : LIMP;
 }
-// Internal amounts are big blinds. At these stakes one chip is exactly 0.5 bb.
-const chip = x => Math.round(x * 2) / 2;
+// Internal amounts are big blinds, always a whole number of chips. Sums go back through chip() so equal amounts compare equal at any blinds.
+const chip = x => Math.round(x * KB) / KB;
 const legalAmount = (v, lo, hi) => Number.isFinite(v) && v === chip(v) && v <= hi && v >= Math.min(hi,lo);
 function tableLimits(hand) {
   const limits = {};
   for (const p of SEATS) {
     const x = p !== hand.heroPos && hand.stacks && hand.stacks[p];
-    limits[p] = Number.isFinite(x) && x > 0 ? Math.max(0.5,chip(x)) : STACK;
+    limits[p] = Number.isFinite(x) && x > 0 ? Math.max(1/KB,chip(x)) : STACK;
   }
   return limits;
 }
 // A short all-in changes the price, but only cumulative full increments reopen betting.
 function rights(p, active, put, cap, level, inc, at) {
   const opponent = active.some(v => v !== p && cap[v] > level);
-  const open = at[p] == null || level - at[p] >= inc;
-  return { canRaise:opponent && open && cap[p]>level, minTo:Math.min(cap[p],level+inc),
-    toCall:Math.min(cap[p],level)-put[p], stack:cap[p], behind:cap[p]-put[p] };
+  const open = at[p] == null || level - at[p] >= inc - 1e-9;
+  return { canRaise:opponent && open && cap[p]>level, minTo:Math.min(cap[p],chip(level+inc)),
+    toCall:chip(Math.min(cap[p],level)-put[p]), stack:cap[p], behind:chip(cap[p]-put[p]) };
 }
 // One layer for each contribution level. A lone contributor receives an uncalled return.
 // With no cards, the caller may specify distinct winners for each contested layer.
 function settle(inv, live, ranks, order, selected=[]) {
   const chips = {}, paid = {}, pots = [];
   for(const p in inv) {
-    if(!legalAmount(inv[p],0,1e8)) throw Error("Invalid contribution");
-    chips[p]=inv[p]*2; paid[p]=0;
+    if(!(inv[p]>=-1e-9 && inv[p]<=1e8 && Math.abs(inv[p]-chip(inv[p]))<1e-6)) throw Error("Invalid contribution");
+    chips[p]=Math.round(inv[p]*KB); paid[p]=0;
   }
   let prev=0, complete=true;
   for(const level of [...new Set(Object.values(chips))].sort((a,b)=>a-b)){
@@ -1309,9 +1318,9 @@ function settle(inv, live, ranks, order, selected=[]) {
     const returned=from.length===1;
     const before=pots.at(-1);
     if(!returned && before && !before.returned && before.eligible.join()===eligible.join()){
-      before.amount+=size/2; continue;
+      before.amount=chip(before.amount+size/KB); continue;
     }
-    pots.push({amount:size/2,eligible,returned,winners:returned?from:[]});
+    pots.push({amount:size/KB,eligible,returned,winners:returned?from:[]});
   }
   pots.forEach((pot,i)=>{
     const e=pot.eligible;
@@ -1321,13 +1330,14 @@ function settle(inv, live, ranks, order, selected=[]) {
         const best=Math.max(...e.map(p=>ranks[p])); pot.winners=e.filter(p=>ranks[p]===best);
       } else pot.winners=e.filter(p=>(selected[i]||[]).includes(p));
     }
-    const n=pot.winners.length, total=pot.amount*2;
+    const n=pot.winners.length, total=Math.round(pot.amount*KB);
     if(!n) complete=false;
-    pot.winners.forEach((p,j)=>{ paid[p]+=(Math.floor(total/n)+(j<total%n?1:0))/2; });
+    pot.winners.forEach((p,j)=>{ paid[p]=chip(paid[p]+(Math.floor(total/n)+(j<total%n?1:0))/KB); });
   });
   return {pots,paid,complete};
 }
 function preflop(hand) {
+  if (hand.stakes) setStakes(hand.stakes);
   STACK = Number.isFinite(hand.stack) && hand.stack > 0 ? Math.max(2,chip(hand.stack)) : 50;
   SEATS = seatsFor(hand.players || 6); PROF = hand.profiles || null; NAMES = hand.names || {};
   POST_ORDER = {}; (SEATS.length === 2 ? ["BB", "SB"] : ["SB", "BB"].concat(SEATS.filter(p => p !== "SB" && p !== "BB"))).forEach((p, i) => (POST_ORDER[p] = i));
@@ -1340,10 +1350,10 @@ function preflop(hand) {
   const ORD = sd ? SEATS.slice(SEATS.indexOf(sd) + 1).concat(SEATS.slice(0, SEATS.indexOf(sd) + 1)) : SEATS;   // with a straddle, action starts with the seat after the straddler and the straddler acts last
   const N = SEATS.length, st = { contrib: {}, folded: {}, acted: {}, bet: sd ? 2 : 1, unit: sd ? 2 : 1, raises: [], lines: {}, limpers: 0, ptr: 0, exNotes: [], order: ORD, limits, at, inc:sd?2:1,
     eff: p => (N === 2 ? (p === "SB" ? "HSB" : "HBB") : FROM_END[Math.min(8, N - 1 - ORD.indexOf(p))]), early: p => N - 1 - ORD.indexOf(p) > 8 };
-  SEATS.forEach(p => (st.contrib[p] = p === "SB" ? 0.5 : p === "BB" ? 1 : 0));
+  SEATS.forEach(p => (st.contrib[p] = p === "SB" ? SBB : p === "BB" ? 1 : 0));
   if (sd) st.contrib[sd] = 2;
   for(const p of SEATS) st.contrib[p]=Math.min(st.contrib[p],limits[p]);
-  const blind = { SB: 0.5, BB: 1 }; if (sd) blind[sd] = 2;
+  const blind = { SB: SBB, BB: 1 }; if (sd) blind[sd] = 2;
   SEATS.forEach(p => (st.lines[p] = []));
   const active = () => SEATS.filter(p => !st.folded[p]);
   const needs = p => !st.folded[p] && st.contrib[p] < limits[p] && (st.contrib[p] < st.bet || (!st.acted[p] && active().some(v=>v!==p && st.contrib[v]<limits[v])));
@@ -1365,7 +1375,7 @@ function preflop(hand) {
       else if (st.raises.length === 0) { st.limpers++; st.lines[n].push({ t: "limp" }); e.type = "limp"; }
       else st.lines[n].push({ t: "call", n: st.raises.length });
       st.contrib[n] = Math.min(st.bet, limits[n]);
-    } else { st.lines[n].push({ t: "raise", n: st.raises.length + 1, limpers: st.limpers }); st.raises.push({ seat: n, amt }); st.inc=Math.max(st.inc,amt-st.bet); st.bet = amt; st.contrib[n] = amt; st.acted = {}; }
+    } else { st.lines[n].push({ t: "raise", n: st.raises.length + 1, limpers: st.limpers }); st.raises.push({ seat: n, amt }); st.inc=Math.max(st.inc,chip(amt-st.bet)); st.bet = amt; st.contrib[n] = amt; st.acted = {}; }
     at[n]=st.bet; st.acted[n] = true; st.ptr = (ORD.indexOf(n) + 1) % N; out.log.push(e); out.used = i + 1;
   }
   const pot = SEATS.reduce((s, p) => s + st.contrib[p], 0);
@@ -1381,7 +1391,7 @@ function preflop(hand) {
   const act = active();
   if (act.length === 1) { out.status = "end"; out.note = "Everyone else folded. Total pot " + bb(pot) + "."; return out; }
   const vills = act.filter(p => p !== hero), behind={}, invested={...st.contrib};
-  for (const p of act) behind[p]=limits[p]-invested[p];
+  for (const p of act) behind[p]=chip(limits[p]-invested[p]);
   const stack = behind[hero];
   if (act.filter(p=>behind[p]>0).length < 2) { out.status = "end"; out.note = "All-in preflop. No more decisions."; return out; }
   const lastR = st.raises.length ? st.raises[st.raises.length - 1].seat : null;
@@ -1782,7 +1792,7 @@ function fieldSolve(c,base){
     for(const z of parts){
       if(z.returned||z.eligible.length===1){
         const i=ids.indexOf(z.winners[0]);if(i>=0)value[i]+=z.amount;
-      }else pots.push({chips:z.amount*2,idx:z.eligible.map(p=>ids.indexOf(p))});
+      }else pots.push({chips:Math.round(z.amount*KB),idx:z.eligible.map(p=>ids.indexOf(p))});
     }
     layers=Math.max(layers,parts.filter(x=>!x.returned).length);leaves++;
     return {value,pots};
@@ -1796,7 +1806,7 @@ function fieldSolve(c,base){
         if(rank[k]>rank[i]){ties=0;break}
         if(rank[k]===rank[i]){if(k===i)before=ties;ties++}
       }
-      if(ties)v+=(Math.floor(z.chips/ties)+(before<z.chips%ties?1:0))/2;
+      if(ties)v+=(Math.floor(z.chips/ties)+(before<z.chips%ties?1:0))/KB;
     }
     return v;
   }
@@ -2424,9 +2434,9 @@ function terminalPrice(c,opp){
   for(const p of order)inv[p]=invested[p]+(p===hs?to:contrib[p]||0);
   const ids=[hs,...opp.map(v=>v.p)];
   const layers=settle(inv,alive,{},order).pots.filter(z=>z.eligible.includes(hs)).map(z=>({
-    chips:z.amount*2,idx:z.eligible.map(p=>ids.indexOf(p))
+    chips:Math.round(z.amount*KB),idx:z.eligible.map(p=>ids.indexOf(p))
   }));
-  const pool=layers.reduce((s,z)=>s+z.chips/2,0);
+  const pool=layers.reduce((s,z)=>s+z.chips/KB,0);
   if(!pool)return;
   const mask=new Uint8Array(52),cards=new Int32Array(7),rank=new Int32Array(ids.length);
   const rng=mulberry(board.concat(hero).reduce((s,k)=>Math.imul(s,53)+k,11857));
@@ -2446,7 +2456,7 @@ function terminalPrice(c,opp){
         if(rank[i]>rank[0]){ties=0;break}
         if(rank[i]===rank[0]){if(!i)before=ties;ties++}
       }
-      if(ties)credit+=(Math.floor(z.chips/ties)+Number(before<z.chips%ties))/2;
+      if(ties)credit+=(Math.floor(z.chips/ties)+Number(before<z.chips%ties))/KB;
     }
     if(++good===4096&&Math.abs(credit/good-legal.toCall)<.04*pool)goal=12288;
   }
@@ -2604,7 +2614,7 @@ function analyzePost(hand, P) {
   let alive = ord.slice();
   const out = { exNotes: P.exNotes || [], init: P.init, villains: P.villains, order: ord, kind: P.kind, pot0: pot, stack0: stack, streets: [], status: "cards", decisions: [] };
   let init = P.init, HR = null; const VR = {};
-  const board = [], key = [hs, JSON.stringify(caps), hero.join(), JSON.stringify(hand.pre), STACK, hand.straddle || "", SEATS.length, PROF ? JSON.stringify(PROF) : ""];
+  const board = [], key = [hs, JSON.stringify(caps), hero.join(), JSON.stringify(hand.pre), STACK, hand.straddle || "", SEATS.length, PROF ? JSON.stringify(PROF) : "", SBB + "/" + KB];
   for (let s = 0; s < 3; s++) {
     const st = (hand.streets && hand.streets[s]) || { cards: [], acts: [] }, need = s === 0 ? 3 : 1;
     const cs = (st.cards || []).filter(c => c != null && c >= 0);
@@ -2697,11 +2707,11 @@ function analyzePost(hand, P) {
         const sp = s === 0 ? out.flopSolver : s === 1 ? out.turnSolver : out.solver, w0 = Float32Array.from(R.w), up = a.type === "raise";
         applyBet(R, up ? (amt - bet) / (potNow + toCall) : amt / potNow, s, up, alive.length > 2, PROF ? PROF[n] : null);
         (sp.prior || (sp.prior = [])).push({ n: sp.path.length - 1, r: Float32Array.from(R.w, (x, i) => (w0[i] > 0 ? x / w0[i] : 0)) });
-        inc=Math.max(inc,amt-bet); contrib[n] = amt; bet = amt; for (const p in acted) delete acted[p]; lastAgg = n;
+        inc=Math.max(inc,chip(amt-bet)); contrib[n] = amt; bet = amt; for (const p in acted) delete acted[p]; lastAgg = n;
       }
-      else if (a.type === "bet") { applyBet(R, amt / potNow, s, false, alive.length > 2, n !== hs && PROF ? PROF[n] : null); inc=Math.max(inc,amt-bet); contrib[n] = amt; bet = amt; for (const p in acted) delete acted[p]; lastAgg = n; }
-      else if (a.type === "raise") { applyBet(R, (amt - bet) / (potNow + toCall), s, true, alive.length > 2, n !== hs && PROF ? PROF[n] : null); inc=Math.max(inc,amt-bet); contrib[n] = amt; bet = amt; for (const p in acted) delete acted[p]; lastAgg = n; }
-      else if (a.type === "call") { applyCall(R, toCall / Math.max(0.5, potNow - toCall), s, bet >= caps[n] - 0.01, alive.length > 2, n !== hs && PROF ? PROF[n] : null); contrib[n] += toCall; }
+      else if (a.type === "bet") { applyBet(R, amt / potNow, s, false, alive.length > 2, n !== hs && PROF ? PROF[n] : null); inc=Math.max(inc,chip(amt-bet)); contrib[n] = amt; bet = amt; for (const p in acted) delete acted[p]; lastAgg = n; }
+      else if (a.type === "raise") { applyBet(R, (amt - bet) / (potNow + toCall), s, true, alive.length > 2, n !== hs && PROF ? PROF[n] : null); inc=Math.max(inc,chip(amt-bet)); contrib[n] = amt; bet = amt; for (const p in acted) delete acted[p]; lastAgg = n; }
+      else if (a.type === "call") { applyCall(R, toCall / Math.max(0.5, potNow - toCall), s, bet >= caps[n] - 0.01, alive.length > 2, n !== hs && PROF ? PROF[n] : null); contrib[n] = chip(contrib[n] + toCall); }
       else { alive = alive.filter(p => p !== n); if (n === hs) ended = true; }
       if (lsol && carry(R, lw, lsol, n === hs ? calcs[P.villains.find(p => p !== hs && calcs[p])].sH : calcs[n].sV, board, n === hs ? 1 : LEARN_V)) lids.push(lsol.id);
       at[n]=bet; acted[n] = true; ptr = (ord.indexOf(n) + 1) % ord.length; S.log.push(entry); used = i + 1;
@@ -2715,7 +2725,7 @@ function analyzePost(hand, P) {
       if (n === hs) { S.next.d = decide(ctx(true)); out.decisions.push(S.next.d); if (s === 2 && out.solver) { S.next.d.solverIdx = heroN++; S.next.d.pending = true; S.next.d.riverLen = out.solver.path.length; } if (s === 1 && out.turnSolver) { S.next.d.turnIdx = heroN++; S.next.d.turnLen = out.turnSolver.path.length; } if (s === 0 && out.flopSolver) { S.next.d.flopIdx = heroN++; S.next.d.flopLen = out.flopSolver.path.length; } }
       out.status = "action"; out.alive = alive.slice(); return out;
     }
-    S.done = true; pot += sum(); for(const p of ord){caps[p]-=contrib[p]; invested[p]+=contrib[p];} stack=caps[hs]; init = lastAgg; key.push(JSON.stringify(acts.slice(0, used)) + (lids.length ? "~" + lids.join(".") : ""));
+    S.done = true; pot = chip(pot + sum()); for(const p of ord){caps[p]=chip(caps[p]-contrib[p]); invested[p]=chip(invested[p]+contrib[p]);} stack=caps[hs]; init = lastAgg; key.push(JSON.stringify(acts.slice(0, used)) + (lids.length ? "~" + lids.join(".") : ""));
     if (alive.filter(p=>caps[p]>0).length<2) { out.status = "allin"; out.endNote = "All the chips are in. No more decisions."; { out.alive = alive.slice(); return out; } }
   }
   out.status = "showdown"; out.endNote = "Showdown. Final pot " + bb(pot) + "."; out.alive = alive.slice(); return out;
@@ -3338,7 +3348,7 @@ function solverLookup(res, path, S) {
   for (const m of res.map) if (m.path.length === path.length && m.path.every((x, i) => near(x, path[i]))) return { acts: m.acts, reach: m.reach };
   return null;
 }
-root.PE = { learn, set learnV(x) { LEARN_V = x; }, coversPath, brCall, fromBook, coverAction, settle, rights, chip, solveStore, solveAll, solverLookup, deepSolverCreate, thinHands, sampleCards, seatsFor, solveRiver, solveRiverSpot, solveCached, solverHands, RANKS, SUITS, POS, BBV, cardStr, classIdx, className, parseRange, rangePct, evaluate, describe, texture, preflop, analyze, chart, RFI, bb, pct };
+root.PE = { learn, set learnV(x) { LEARN_V = x; }, coversPath, brCall, fromBook, coverAction, settle, rights, chip, solveStore, solveAll, solverLookup, deepSolverCreate, thinHands, sampleCards, seatsFor, solveRiver, solveRiverSpot, solveCached, solverHands, RANKS, SUITS, POS, get BBV() { return BBV; }, get CHIP() { return CHIP; }, get KB() { return KB; }, get SBB() { return SBB; }, setStakes, cardStr, classIdx, className, parseRange, rangePct, evaluate, describe, texture, preflop, analyze, chart, RFI, bb, pct };
 })(typeof window !== "undefined" ? window : globalThis);
 
 </script>
@@ -3364,11 +3374,41 @@ const PE = window.PE, RANKS = PE.RANKS, POS = PE.POS;
 const SYM = ["♠", "♥", "♦", "♣"], SCLS = ["sp", "he", "di", "cl"], SNAME = ["spades", "hearts", "diamonds", "clubs"];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const C = t => RANKS.indexOf(t[0]) * 4 + PE.SUITS.indexOf(t[1]);
-const r1 = x => Math.round(x * PE.BBV * 4) / 4 / PE.BBV; // internal unit is big blinds; amounts round to the $0.25 chip
+const r1 = x => PE.chip(x); // internal unit is big blinds; amounts round to the table's smallest chip
+const STAKES0 = { sb: 0.25, bb: 0.5 };
+function stakesNow() { try { return SES.s && SES.s.stakes || STAKES0; } catch (e) { return STAKES0; } }
+const cash = v => "$" + (Number.isInteger(v) ? v : v.toFixed(2)), stakesText = z => "$" + z.sb.toFixed(2) + " / $" + z.bb.toFixed(2);
+const startOf = (S, id) => S.start && S.start[id] > 0 ? S.start[id] : S.buyin > 0 ? S.buyin : 50;   // what this player sat down with, in big blinds
+/* the + and − steps suit the chips on the table */
+function chipSteps() { return ({ 0.01: [0.01, 0.05, 0.1, 0.25, 1], 0.05: [0.05, 0.25, 0.5, 1, 5], 0.1: [0.1, 0.5, 1, 2, 5], 0.25: [0.25, 0.5, 1, 5, 10], 0.5: [0.5, 1, 5, 10, 20], 1: [1, 5, 10, 25, 100], 5: [5, 10, 25, 100, 500] })[PE.CHIP] || [1, 2, 5, 10, 20].map(x => x * PE.CHIP); }
+const stepText = v => (v < 1 ? Math.round(v * 100) + "¢" : "$" + v);
+const dollars = t => { const v = parseFloat(String(t == null ? "" : t).replace(/[$,\s]/g, "")); return Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : NaN; };
+/* Reads the setup form. The starting stack stays at 50 big blinds until it is typed in. */
+function setupMoney(U) {
+  const sb = dollars(U.sb), bb = dollars(U.bb), buy = U.buy != null && U.buy !== "" ? dollars(U.buy) : bb > 0 ? Math.round(bb * 5000) / 100 : NaN, own = U.st || {};
+  let err = !(sb > 0 && bb > 0) ? "Enter both blinds in dollars." : sb > bb ? "The small blind can't be bigger than the big blind." : bb > 10000 ? "That big blind is too large." : "";
+  const fit = v => v >= 2 * bb - 1e-9 && v <= 2000 * bb;
+  if (!err && !fit(buy)) err = "The starting stack must be between " + cash(2 * bb) + " and " + cash(2000 * bb) + ".";
+  const seats = U.seats.map((id, i) => own[i] != null && own[i] !== "" ? dollars(own[i]) : buy);
+  if (!err) { const i = seats.findIndex(v => !fit(v)); if (i >= 0) err = "Seat " + (i + 1) + " needs a stack between " + cash(2 * bb) + " and " + cash(2000 * bb) + "."; }
+  return { sb, bb, buy, seats, err, mixed: seats.some(v => v !== buy) };
+}
+function setupHint(M) { return M.err || cash(M.sb) + " / " + cash(M.bb) + " blinds. " + cash(M.buy) + " is " + Math.round(M.buy / M.bb * 10) / 10 + " big blinds."; }
+function setupTrack(U, M) { return M.mixed ? "On because stacks are different. Each player's balance follows them from hand to hand, and a busted player rebuys for what they started with." : "Balances follow players from hand to hand. A busted player rebuys for the starting stack automatically."; }
+function setupInput(el) {   // typing never redraws the screen, so the phone keyboard stays open
+  const U = SES.setup; if (!U) return; const k = el.dataset.su, v = el.value;
+  if (k === "st") { (U.st ||= {})[el.dataset.i] = v; } else U[k] = v;
+  const M = setupMoney(U), q = s => document.querySelector(s), h = q("#su-hint"), b = q("#su-buy"), tr = q('[data-a="su-track"]');
+  if (h) { h.textContent = setupHint(M); h.classList.toggle("bad", !!M.err); }
+  if (b && k !== "buy") b.placeholder = M.buy > 0 ? String(M.buy) : "";
+  document.querySelectorAll("[data-su=st]").forEach(x => (x.placeholder = M.buy > 0 ? String(M.buy) : ""));
+  document.querySelectorAll("[data-a=su-stakes]").forEach(x => x.classList.toggle("sel", x.dataset.v === M.sb + "/" + M.bb));
+  if (tr) { tr.setAttribute("aria-checked", String(!!U.track || M.mixed)); tr.querySelector("small").textContent = setupTrack(U, M); }
+}
 const rC = (x, cap) => x == null ? x : x >= cap - 0.01 ? cap : Math.min(cap, r1(x)); // a chip amount that never passes the stack
 const seats = () => PE.seatsFor(state.hand.players || 6);
 const stackBB = () => (state.hand.stack > 0 ? state.hand.stack : 50);
-function newHand() { return { stack: 50, players: (state && state.hand && state.hand.players) || 6, heroPos: null, cards: [null, null], pre: { acts: [] }, streets: [{ cards: [null, null, null], acts: [] }, { cards: [null], acts: [] }, { cards: [null], acts: [] }] }; }
+function newHand() { return { stakes: { ...stakesNow() }, stack: 50, players: (state && state.hand && state.hand.players) || 6, heroPos: null, cards: [null, null], pre: { acts: [] }, streets: [{ cards: [null, null, null], acts: [] }, { cards: [null], acts: [] }, { cards: [null], acts: [] }] }; }
 function exampleHand() {
   const F = s => ({ seat: s, type: "fold", auto: true });
   return { heroPos: "BTN", cards: [C("Qs"), C("Js")], pre: { acts: [F("UTG"), F("HJ"), F("CO"), { seat: "BTN", type: "raise", amt: 2.5 }, F("SB"), { seat: "BB", type: "call" }] }, streets: [
@@ -3435,7 +3475,7 @@ const Store={
     }
     if(Array.isArray(sessions.list))SES.hist=sessions.list;
     if(Array.isArray(cur?.seats)&&cur.seats.length>=2&&cur.seats.length<=9&&new Set(cur.seats).size===cur.seats.length&&cur.seats.includes("bot")&&cur.seats.every(x=>x==="bot"||SES.roster[x])){
-      SES.s=cur; SES.s.stack=Math.max(2,r1(cur.stack||50));SES.s.hp||={};SES.s.h2h||={};
+      SES.s=cur; if(cur.stakes&&!PE.setStakes(cur.stakes))delete cur.stakes; SES.s.stack=Math.max(2,r1(cur.stack||50));SES.s.hp||={};SES.s.h2h||={};
     }
     this.items.sort((a,b)=>(b.ts||0)-(a.ts||0));this.ready=true;
     if(window.recoveryFailed)storageWarning="A restore was interrupted. Free up device storage and reopen the app before making changes.";
@@ -3518,6 +3558,7 @@ let solverCode="";
 function solverSource(){
   return solverCode||=document.getElementById("engine-src").textContent.replace(/\/\* policy-data \*\/[\s\S]*?\/\* end-policy-data \*\//g,"");
 }
+const workerStakes = () => "\nPE.setStakes(" + JSON.stringify(state.hand.stakes || STAKES0) + ");if(typeof createNativeSolver==='function')createNativeSolver.chips(PE.KB);\n";
 /* the river solver runs in a worker too, so its progress can show */
 function startRiverJob(sp) {
   const key = sp.key + "|" + JSON.stringify(sp.path);
@@ -3528,7 +3569,7 @@ function startRiverJob(sp) {
   const finish = r => { if (jobs.river !== job) return; if (r) { delete r._root; delete r._hands; r.secs = (Date.now() - job.t0) / 1000; } PE.solveStore(spot, r || null); endJob("river"); renderSoon(); };
   const onMain = ()=>setTimeout(()=>finish(null),0);
   try {
-    const src = solverSource() + nativeSource() + "\nself.onmessage=function(e){try{var last=0,nr=typeof solveRiverNative==='function'?function(s,i,t,p){try{var q=solveRiverNative(s,i,t,p,NB64);if(q)return q}catch(x){}return PE.solveRiver(s,i,t,p)}:PE.solveRiver,r=nr(e.data.spot,0,function(p){var n=Date.now();if(n-last>150){last=n;postMessage({p:p});}},function(part){postMessage({preview:{map:part.map,iters:part.iters}})});if(r){delete r._root;delete r._hands;}postMessage({done:true,result:r||null});}catch(err){postMessage({done:true,result:null});}};";
+    const src = solverSource() + nativeSource() + workerStakes() + "\nself.onmessage=function(e){try{var last=0,nr=typeof solveRiverNative==='function'?function(s,i,t,p){try{var q=solveRiverNative(s,i,t,p,NB64);if(q)return q}catch(x){}return PE.solveRiver(s,i,t,p)}:PE.solveRiver,r=nr(e.data.spot,0,function(p){var n=Date.now();if(n-last>150){last=n;postMessage({p:p});}},function(part){postMessage({preview:{map:part.map,iters:part.iters}})});if(r){delete r._root;delete r._hands;}postMessage({done:true,result:r||null});}catch(err){postMessage({done:true,result:null});}};";
     job.url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
     const w = (job.worker = new Worker(job.url));
     w.onmessage = ev => { if (jobs.river !== job) return; const m = ev.data; if(m.preview){job.preview=m.preview;renderSoon()}else if (m.done) finish(m.result); else { job.pct = m.p; showJob("river"); } };
@@ -3584,7 +3625,7 @@ function startJob(street, mode, snap, len) {
   };
   const onMain=()=>setTimeout(()=>finish(null,"Background solving unavailable. Showing the quick estimate."),0);
   try {
-    const src = solverSource() + nativeSource() + "\n(" + deepWorker + ")();", K = nopts && !noShare && (navigator.hardwareConcurrency || 4) > 1 ? 2 : 1;
+    const src = solverSource() + nativeSource() + workerStakes() + "\n(" + deepWorker + ")();", K = nopts && !noShare && (navigator.hardwareConcurrency || 4) > 1 ? 2 : 1;
     const stages = nopts ? (mode === "fast" && NAT[street].quick ? [NAT[street].quick, nopts] : [nopts]) : [];
     job.url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
     const single = () => { if (jobs[mode] !== job) return; noShare = true; endJob(mode); startJob(street, mode, snap, len); };
@@ -3728,7 +3769,7 @@ const nameAt = pos => { if (!sesOn()) return pos; const id = sesMap().byPos[pos]
 // Position changes every hand. Session amounts always belong to a player ID.
 function tableChips(S,id){
   const v=S.chips?.[id];
-  return Number.isFinite(v)&&v>=.5&&v<=2000?r1(v):50;
+  return Number.isFinite(v)&&v>=1/PE.KB-1e-9&&v<=2000?r1(v):startOf(S,id);
 }
 function pendingChips(){
   const S=SES.s;
@@ -3743,18 +3784,18 @@ function carryChips(S,m,info){
       S.chips[id]=old;continue;
     }
     const next=r1(old-(info.inv[p]||0)+(info.paid[p]||0));
-    if(next<.5||next>2000){
-      S.chips[id]=next<.5?50:2000;
+    if(next<1/PE.KB-1e-9||next>2000){
+      S.chips[id]=next>2000?2000:startOf(S,id);
     }else S.chips[id]=next;
   }
 }
 function setLimit(p,x){
   if(state.hand.pre.acts.length||!seats().includes(p)||p===state.hand.heroPos)return;
   const a=state.hand.stacks ||= {};
-  if(Number.isFinite(x)&&x>0)a[p]=Math.min(2000,Math.max(.5,r1(x*2)));else delete a[p];
+  if(Number.isFinite(x)&&x>0)a[p]=Math.min(2000,Math.max(1/PE.KB,r1(x/PE.BBV)));else delete a[p];
   if(sesOn()&&SES.s.track){
     const id=sesMap().byPos[p];
-    (SES.s.chips||={})[id]=a[p]??=50;
+    (SES.s.chips||={})[id]=a[p]??=startOf(SES.s,id);
     saveSes();
   }
   state.ui.limits=true;touch();
@@ -3772,7 +3813,7 @@ function checkpoint(){
   if(!commit({"gto-session":JSON.stringify({s:S})}))S.draft=prior;
 }
 function resumeBot(){
-  sesNewHand();
+  PE.setStakes(stakesNow());sesNewHand();
   const S=SES.s;
   if(!S.recover||typeof S.draft!=="string")return;
   try{
@@ -3780,7 +3821,7 @@ function resumeBot(){
     if(S.hands!==n||S.btn!==btn||JSON.stringify(S.seats)!==JSON.stringify(ids)||
       !validRecord({id:"live",hand:JSON.stringify(h)})||!h.pre||h.players!==S.seats.length||
       h.heroPos!==sesMap().posOf.bot||!h.cards.every(Number.isInteger)||h.stack!==S.stack)throw Error();
-    state.hand=h;state.ui.pick=null;state.ui.recovered=true;
+    h.stakes={...stakesNow()};state.hand=h;state.ui.pick=null;state.ui.recovered=true;
   }catch{state.ui.toast="The saved hand did not match this table. Check stacks before continuing."}
 }
 function recoverySwitch(on,action){
@@ -4040,19 +4081,21 @@ function sesFinishHand() {
     }
   }
   if (info.pot * PE.BBV > (S.big || 0)) S.big = Math.round(info.pot * PE.BBV * 100) / 100;
-  let stack = r1((S.stack||50)+info.delta); if (stack < 2) { stack = 50; S.rebuys = (S.rebuys || 0) + 1; } S.stack = stack;
+  let stack = r1((S.stack||50)+info.delta); if (stack < 2) { stack = startOf(S, "bot"); S.rebuys = (S.rebuys || 0) + 1; } S.stack = stack;
   delete S.draft;S.btn = (S.btn + 1) % S.seats.length; saveSes(); sesNewHand(); return true;
 }
 /* --- screens --- */
 const tagChips = p => tagsOf(p).map(t => '<span class="ptag ' + t[1] + '">' + esc(t[0]) + "</span>").join("");
 function setupScreen() {
   if (!SES.setup) SES.setup = { n: 6, seats: ["bot", null, null, null, null, null], btn: 0, edit: null };
-  const U = SES.setup;
+  const U = SES.setup; U.sb ??= "0.25"; U.bb ??= "0.50"; U.st ||= {}; const M = setupMoney(U), inp = (k, v, ph, label, x) => '<input data-su="' + k + '" ' + (x || "") + ' type="text" inputmode="decimal" autocomplete="off" maxlength="9" aria-label="' + label + '" placeholder="' + ph + '" value="' + esc(v == null ? "" : String(v)) + '">';
   let s = '<section class="card"><h2>New session<small>Who is playing?</small></h2><div><p class="lbl">Players at the table</p><div class="seg" style="grid-template-columns:repeat(4,1fr)">';
   for (let n = 2; n <= 9; n++) s += '<button data-a="su-n" data-v="' + n + '"' + (U.n === n ? ' class="sel"' : "") + ">" + n + "</button>";
-  s += '</div></div><div><p class="lbl">Seats, going clockwise</p><div class="rows">';
+  s += '</div></div><div class="sumoney"><p class="lbl">Blinds</p><div class="chips">' + [[0.25, 0.5], [0.5, 1], [1, 2], [1, 3], [2, 5]].map(([a, b]) => '<button class="chip' + (M.sb === a && M.bb === b ? " sel" : "") + '" data-a="su-stakes" data-v="' + a + "/" + b + '">' + (a < 1 ? a.toFixed(2).slice(1) : a) + "/" + (b < 1 ? b.toFixed(2).slice(1) : b) + "</button>").join("") + "</div>"
+    + '<div class="su3"><label><span>Small blind</span><i>$</i>' + inp("sb", U.sb, "0.25", "Small blind in dollars") + '</label><label><span>Big blind</span><i>$</i>' + inp("bb", U.bb, "0.50", "Big blind in dollars") + '</label><label><span>Starting stack</span><i>$</i>' + inp("buy", U.buy, M.buy > 0 ? M.buy : "", "Starting stack for everyone in dollars", 'id="su-buy"') + "</label></div>"
+    + '<p class="note' + (M.err ? " bad" : "") + '" id="su-hint" aria-live="polite">' + esc(setupHint(M)) + '</p></div><div><p class="lbl">Seats, going clockwise</p><p class="note" style="margin:0 0 8px">Type a stack next to anyone who starts with a different amount.</p><div class="rows">';
   U.seats.forEach((id, i) => {
-    s += '<button class="rowp' + (U.edit === i ? " on" : "") + '" data-a="su-edit" data-v="' + i + '"><i>' + (i + 1) + "</i><b>" + (id ? esc(pname(id)) + (id === "bot" ? " (you)" : "") : "Empty seat") + "</b><span>" + (id ? (id === "bot" ? "" : SES.roster[id].s.h + " hands on file") : "Tap to choose") + "</span></button>";
+    s += '<div class="surow"><button class="rowp' + (U.edit === i ? " on" : "") + '" data-a="su-edit" data-v="' + i + '"><i>' + (i + 1) + "</i><b>" + (id ? esc(pname(id)) + (id === "bot" ? " (you)" : "") : "Empty seat") + "</b><span>" + (id ? (id === "bot" ? "" : SES.roster[id].s.h + " hands") : "Tap to choose") + '</span></button><label><i>$</i>' + inp("st", U.st[i], M.buy > 0 ? M.buy : "", "Starting stack for seat " + (i + 1) + " in dollars", 'data-i="' + i + '"') + "</label></div>";
     if (U.edit===i && id==="bot")s+='<p class="note">Choose a different seat and tap Bot sits here to move the bot.</p>';
     if (U.edit === i && id!=="bot") {
       const free = Object.keys(SES.roster).filter(k => U.seats.indexOf(k) < 0).sort((a, b) => SES.roster[b].ts - SES.roster[a].ts).slice(0, 12);
@@ -4060,7 +4103,7 @@ function setupScreen() {
     }
   });
   s += '</div></div><div><p class="lbl">Dealer button for the first hand</p><div class="chips">' + U.seats.map((id, i) => '<button class="chip' + (U.btn === i ? " sel" : "") + '" data-a="su-btn" data-v="' + i + '">' + (id ? esc(pname(id)) : "Seat " + (i + 1)) + "</button>").join("") + "</div></div>";
-  s+='<button class="carry" role="switch" data-a="su-track" aria-checked="'+!!U.track+'"><span><b>Carry stacks between hands</b><small>Start at $25 each. Balances follow players when the button moves. A busted player rebuys for $25 automatically.</small></span><i></i></button>';
+  s+='<button class="carry" role="switch" data-a="su-track" aria-checked="'+(!!U.track||M.mixed)+'"><span><b>Carry stacks between hands</b><small>'+setupTrack(U,M)+'</small></span><i></i></button>';
   s+=recoverySwitch(U.recover,"su-recover");
   s += '<p class="note">Empty seats are filled in as Player 2, Player 3 and so on. You can rename, add or remove players at any time.</p><div class="rowbtns"><button class="btn" data-a="su-start">Start session</button></div></section>';
   s += '<section class="card"><h2>Past sessions<small>' + SES.hist.length + " on file</small></h2>" + historyBody(false) + "</section>";
@@ -4111,7 +4154,7 @@ function sessionBar() {
   let s = '<section class="card"><h2>Session<small class="pot">Hand ' + (S.hands + 1) + " · Bot " + money(S.net) + '</small></h2><div class="chips">';
   for (const [v, l] of [["table", "Players"], ["reads","Reads"], ["score", "Scoreboard"], ["hist", "History"],["reader","Peek stats"]]) s += '<button class="chip' + (SES.view === v ? " sel" : "") + '" data-a="sv" data-v="' + v + '">' + l + "</button>";
   s += '<button class="chip' + (S.ex ? " sel" : "") + '" data-a="sx">Exploits ' + (S.ex ? "on" : "off") + "</button>" + (SES.undo ? '<button class="chip ghost" data-a="sundo">Undo last hand</button>' : "") + '<button class="chip ghost" data-a="send">End session</button></div>';
-  if(!state.hand.pre.acts.length)s+='<button class="carry" role="switch" data-a="carry" aria-checked="'+!!S.track+'"><span><b>Carry stacks between hands</b><small>'+(S.track?'Turn off to clear tracked balances and match the bot.':'New seats start at $25. Adjust before the deal.')+'</small></span><i></i></button>';
+  if(!state.hand.pre.acts.length)s+='<button class="carry" role="switch" data-a="carry" aria-checked="'+!!S.track+'"><span><b>Carry stacks between hands</b><small>'+(S.track?'Turn off to clear tracked balances and match the bot.':'New seats start at '+PE.bb(S.buyin||50)+'. Adjust before the deal.')+'</small></span><i></i></button>';
   s+=recoverySwitch(S.recover,"recover");
   if(S.recover&&S.draft)s+='<button class="chip ghost" data-a="dropDraft">Clear unfinished hand</button>';
   if (SES.view === "hist") s += historyBody(true);
@@ -4470,7 +4513,7 @@ function preText(e, hero) {
 function setupCard() {
   const h = state.hand, both = h.cards[0] != null && h.cards[1] != null;
   const ST = seats(), np = ST.length;
-  let s = '<section class="card"><h2>' + (sesOn() ? "Bot's hand" : "Your hand") + '<small>$0.25/$0.50 · ' + np + '-handed</small></h2>';
+  let s = '<section class="card"><h2>' + (sesOn() ? "Bot's hand" : "Your hand") + '<small>' + stakesText(state.hand.stakes || STAKES0).replace(/ /g, "") + ' · ' + np + '-handed</small></h2>';
   if (sesOn()) s += '<p class="ctx">The bot is in the <b>' + h.heroPos + "</b> this hand.</p>";
   s += '<div' + (sesOn() ? " hidden" : "") + '><p class="lbl">Players at the table</p><div class="seg" style="grid-template-columns:repeat(4,1fr)">';
   for (let n = 2; n <= 9; n++) s += '<button data-a="players" data-v="' + n + '"' + (np === n ? ' class="sel" aria-pressed="true"' : "") + ">" + n + "</button>";
@@ -4484,21 +4527,21 @@ function setupCard() {
       (both?'<span class="handname">'+PE.className(PE.classIdx(h.cards[0],h.cards[1]))+'</span>'+(sesOn()?'<button class="chip" data-a="reveal">Hide</button>':""):"")+"</div>"+peekBtn(["h0","h1"])+"</div>"+picker("h0");
   }
   if (np < 4) h.straddle = null;
-  if (np >= 4) s += '<div><p class="lbl">Straddle ($1.00)</p><div class="chips">';
+  if (np >= 4) s += '<div><p class="lbl">Straddle (' + PE.bb(2) + ')</p><div class="chips">';
   if (np >= 4)
   for (const [v, l] of [["", "None"], ["UTG", ST[0]], ["BTN", "Button"]]) s += '<button class="chip' + ((h.straddle || "") === v ? " sel" : "") + '" data-a="straddle" data-v="' + v + '">' + l + "</button>";
   if (np >= 4) s += "</div>" + (h.straddle === "BTN" ? '<p class="note" style="margin-top:6px">Button straddle: action starts with the small blind and the button acts last preflop.</p>' : "") + "</div>";
   const sb = stackBB() / (h.straddle ? 2 : 1);
-  s += '<div class="potedit"><label for="stack-input">' + (sesOn() ? "Bot's stack $" : "Your stack $") + '</label><input id="stack-input" type="number" inputmode="decimal" step="0.25" min="1" max="1000" value="' + (stackBB() * PE.BBV).toFixed(2) + '"><span>' + Math.round(sb) + (h.straddle ? " straddles deep" : " big blinds") + "</span>" + '<div class="adj" role="group" aria-label="Adjust stack">' + [-10, -5, -1, 1, 5, 10].map(v => '<button data-a="stk" data-v="' + v + '">' + (v > 0 ? "+" : "−") + Math.abs(v) + "</button>").join("") + "</div>" + '<span class="hint">' + (sb < 14 ? "Very short: preflop switches to shove-or-fold ranges." : sb < 35 ? "Short stack: ranges tighten, 3-bets go all-in, and postflop commits sooner with top pair or better." : sb > 70 ? "Deep stack: suited and paired hands open up, 4-bets are no longer shoves, and one pair plays smaller pots." : "Default for all seats. Set different stacks below if someone is short or covers you.") + "</span></div>";
+  s += '<div class="potedit"><label for="stack-input">' + (sesOn() ? "Bot's stack $" : "Your stack $") + '</label><input id="stack-input" type="number" inputmode="decimal" step="any" min="0" value="' + (stackBB() * PE.BBV).toFixed(2) + '"><span>' + Math.round(sb) + (h.straddle ? " straddles deep" : " big blinds") + "</span>" + '<div class="adj" role="group" aria-label="Adjust stack">' + [...chipSteps().slice(2).reverse().map(v => -v), ...chipSteps().slice(2)].map(v => '<button data-a="stk" data-v="' + v + '">' + (v > 0 ? "+" : "−") + Math.abs(v) + "</button>").join("") + "</div>" + '<span class="hint">' + (sb < 14 ? "Very short: preflop switches to shove-or-fold ranges." : sb < 35 ? "Short stack: ranges tighten, 3-bets go all-in, and postflop commits sooner with top pair or better." : sb > 70 ? "Deep stack: suited and paired hands open up, 4-bets are no longer shoves, and one pair plays smaller pots." : "Default for all seats. Set different stacks below if someone is short or covers you.") + "</span></div>";
   if(h.heroPos){
     const enabled=sesOn()&&SES.s.track,verify=pendingChips(),map=enabled&&sesMap().byPos;
     s+='<details '+(state.ui.limits||verify?'open':'')+' id="limits"><summary>'+(verify?'Confirm stacks':enabled?'Player stacks · tracking on':'Other stacks · side pots')+'</summary>';
-    if(verify)s+='<p class="chipcheck" role="alert">Check the highlighted stacks. An unfinished pot keeps the last known balance. A bust suggests a $25 rebuy. Enter the actual amounts or remove a player in Session.</p>';
-    s+='<p class="note">'+(enabled?'Dollar amounts follow each player. Clear an entry to reset it to $25.':'Enter dollars before the first action. Blank seats match your stack. Limits apply to this hand.')+' Side pots are settled separately.</p><div class="brgrid">';
+    if(verify)s+='<p class="chipcheck" role="alert">Check the highlighted stacks. An unfinished pot keeps the last known balance. A bust suggests a rebuy. Enter the actual amounts or remove a player in Session.</p>';
+    s+='<p class="note">'+(enabled?'Dollar amounts follow each player. Clear an entry to reset it to their starting stack.':'Enter dollars before the first action. Blank seats match your stack. Limits apply to this hand.')+' Side pots are settled separately.</p><div class="brgrid">';
     for(const p of ST)if(p!==h.heroPos){
       const v=Number(h.stacks?.[p]);
       const flag=enabled&&SES.s.verify?.[map[p]];
-      s+='<label class="brfl'+(flag?' flagged':'')+'"><span>'+esc(nameAt(p))+' · '+p+(flag?' · '+esc(flag):'')+'</span><input type="number" min="0.25" max="1000" step="0.25" inputmode="decimal" placeholder="'+(stackBB()/2).toFixed(2)+'" data-limit="'+p+'" value="'+(v?(v/2).toFixed(2):'')+'" '+(h.pre.acts.length?'disabled':'')+'></label>';
+      s+='<label class="brfl'+(flag?' flagged':'')+'"><span>'+esc(nameAt(p))+' · '+p+(flag?' · '+esc(flag):'')+'</span><input type="number" min="0" step="any" inputmode="decimal" placeholder="'+(stackBB()*PE.BBV).toFixed(2)+'" data-limit="'+p+'" value="'+(v?(v*PE.BBV).toFixed(2):'')+'" '+(h.pre.acts.length?'disabled':'')+'></label>';
     }
     s+='</div>'+(verify?'<button class="btn" data-a="confirmChips">Confirm stacks</button>':'')+'</details>';
   }
@@ -4525,7 +4568,7 @@ function sizingPanel(title, presets, z, max, min) {   // big quick sizes, a live
   let s = '<div class="sizing" id="now"><p class="lbl" style="margin:0">' + esc(title) + '</p><div class="amtshow" aria-live="polite"><b>' + (typed ? PE.bb(z.amt) : z.amt > 0 ? PE.bb(z.amt) : "$0") + "</b><span>" + (typed ? "Keys " + esc(typed) : z.amt > 0 ? (Math.round(r1(z.amt) * 100) / 100) + " bb" : "Tap a size or type it") + '</span></div><div class="qsz">';
   for (const [l, v] of presets) s += '<button class="' + (Math.abs(z.amt - v) < 0.01 && !typed ? "sel" : "") + '" data-a="size" data-v="' + v + '"><b>' + l + "</b><span>" + (l === PE.bb(v) ? (Math.round(v * 10) / 10) + " bb" : PE.bb(v)) + "</span></button>";
   s += '</div><div class="keypad" role="group" aria-label="Type the amount in dollars">' + ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"].map(k => '<button data-a="key" data-max="' + max + '" data-v="' + k + '"' + (k === "del" ? ' aria-label="Delete">⌫' : ">" + k) + "</button>").join("") + "</div>";
-  s += '<div class="adj six" role="group" aria-label="Add or take off chips">' + [0.25, 0.5, 1, 5, 10, -0.25, -1, -5].map(v => '<button data-a="sizeadj" data-max="' + max + '" data-v="' + v + '"' + (v > 0 ? ' class="plus"' : "") + ">" + (v > 0 ? "+" : "−") + (Math.abs(v) < 1 ? Math.round(Math.abs(v) * 100) + "¢" : "$" + Math.abs(v)) + "</button>").join("") + "</div>";
+  s += '<div class="adj six" role="group" aria-label="Add or take off chips">' + ((c) => [...c, -c[0], -c[2], -c[3]])(chipSteps()).map(v => '<button data-a="sizeadj" data-max="' + max + '" data-v="' + v + '"' + (v > 0 ? ' class="plus"' : "") + ">" + (v > 0 ? "+" : "−") + stepText(Math.abs(v)) + "</button>").join("") + "</div>";
   return s + '<div class="rowbtns"><button class="btn" id="size-ok" data-a="size-ok">' + sizeOkLabel(z) + '</button><button class="btn alt" data-a="size-cancel">Cancel</button></div></div>';
 }
 /* An opponent's bet or raise goes in from the action card itself. An amount button records it at once; the chips and keys build any other amount. */
@@ -4538,10 +4581,10 @@ function quickSizes(n, kind, s, unit) {
 }
 function quickBet(n, kind, s, who, unit) {
   const z = state.ui.sizing && state.ui.sizing.inline && state.ui.sizing.s === s ? state.ui.sizing : null, type = kind === "bet" ? "bet" : "raise", amt = z ? rC(z.amt, n.stack) : 0, ok = amt >= n.minTo - 0.001, at = ' data-s="' + s + '" data-t="' + type + '" data-max="' + n.stack + '"';
-  const adj = [0.25, 0.5, 1, 5, 10], step = g => adj.map(v => '<button data-a="qchip"' + at + ' data-v="' + g * v + '" class="' + (g > 0 ? "up" : "dn") + '"' + (g < 0 && !amt ? " disabled" : "") + ">" + (g > 0 ? "+" : "−") + (v < 1 ? v * 100 + "¢" : "$" + v) + "</button>").join("");
+  const adj = chipSteps(), step = g => adj.map(v => '<button data-a="qchip"' + at + ' data-v="' + g * v + '" class="' + (g > 0 ? "up" : "dn") + '"' + (g < 0 && !amt ? " disabled" : "") + ">" + (g > 0 ? "+" : "−") + stepText(v) + "</button>").join("");
   let h = '<div class="qb"><p class="lbl">' + esc(who) + (type === "bet" ? " bets" : " raises to") + ' <small>' + (type === "bet" ? "add up the amount" : "add up their total") + '</small></p><div class="qchips" role="group" aria-label="Add or take off chips">' + step(1) + step(-1) + "</div>";
   h += '<button class="btn qgo" id="size-ok" data-a="size-ok"' + (ok ? "" : " disabled") + ">" + (!amt ? "$0.00 · tap + to add" : ok ? (type === "bet" ? "Bet " : "Raise to ") + PE.bb(amt) : PE.bb(amt) + " · minimum is " + PE.bb(n.minTo)) + "</button>";
-  h += '<div class="qsz" role="group" aria-label="One tap amounts">' + quickSizes(n, kind, s, unit).map(x => '<button data-a="qamt"' + at + ' data-v="' + x[0] + '"><b>' + PE.bb(x[0]) + "</b><span>" + x[1] + "</span></button>").join("") + "</div>";
+  h += '<div class="qsz" role="group" aria-label="One tap amounts">' + quickSizes(n, kind, s, unit).map(x => '<button data-a="qamt"' + at + ' data-v="' + x[0] + '"><b>' + (x[0] * PE.BBV >= 99.5 ? PE.bb(x[0]).replace(/\.\d\d$/, "") : PE.bb(x[0])) + "</b><span>" + x[1] + "</span></button>").join("") + "</div>";
   return h + '<div class="qkeys" role="group" aria-label="Type the amount in dollars">' + ["1", "2", "3", "4", "5", "del", "6", "7", "8", "9", "0", "."].map(k => '<button data-a="qkey"' + at + ' data-v="' + k + '"' + (k === "del" ? ' aria-label="Delete">⌫' : ">" + k) + "</button>").join("") + "</div></div>";
 }
 function sizeOkLabel(z) { return (z.type === "bet" ? "Bet " : "Raise to ") + (z.amt > 0 ? PE.bb(z.amt) : "…"); }   // PE.bb shows the amount rounded to the chip it will go in as
@@ -4735,7 +4778,7 @@ function reviewTab() {
   if (BOT.on) s += sesEndPanel(A); else s += summary(all);
 
   if (state.ui.toast) s += '<p class="note" role="status">' + esc(state.ui.toast) + "</p>";
-  s += '<p class="foot">No rake · $0.25 chips. Opening ranges are estimates. At supported depths the app blends position-specific all-in subgames with chart frequencies. Heads-up solvers use estimated ranges and a limited bet tree. Three-way pots can use a limited betting tree. Multiway estimates use joint deals and check down future streets.</p>';
+  s += '<p class="foot">No rake · ' + stepText(PE.CHIP) + ' chips. Opening ranges are estimates. At supported depths the app blends position-specific all-in subgames with chart frequencies. Heads-up solvers use estimated ranges and a limited bet tree. Three-way pots can use a limited betting tree. Multiway estimates use joint deals and check down future streets.</p>';
   return s;
 }
 
@@ -4792,7 +4835,7 @@ function explorePanel(){
   let s='<section class="card"><h2>Custom table<small>'+q.n+' players · '+q.stack+' bb</small></h2>';
   s+=row("Players","n",[2,3,4,5,6,7,8,9]);
   if(q.n>=4)s+=row("Straddle","sd",[["","None"],["UTG","UTG"],["BTN","Button"]]);
-  s+='<label class="brfl"><span>Starting stack in dollars</span><input id="chart-stack" type="number" inputmode="decimal" min="1" max="1000" step="0.25" value="'+(q.stack*0.5).toFixed(2)+'"></label>';
+  s+='<label class="brfl"><span>Starting stack in dollars</span><input id="chart-stack" type="number" inputmode="decimal" min="1" max="1000" step="any" value="'+(q.stack*PE.BBV).toFixed(2)+'"></label>';
   s+=row("Decision","scene",[["open","Open"],["vsopen","Facing open"],["vs3bet","Facing 3-bet"],["vs4bet","Facing shove after 3-bet"],["small","Facing small 4-bet"]]);
   s+=row("Opener","opener",openers);
   if(q.scene!=="open")s+=row("Responding seat","defender",defenders);
@@ -4819,7 +4862,7 @@ function standardCharts() {
   fixChart();
   const c = state.ch, idx = p => POS.indexOf(p);
   const scs = [["open", "Opening"], ["vsopen", "Facing an open"], ["vs3bet", "Facing a 3-bet"], ["vs4bet", "Facing a 4-bet shove"]];
-  let s = '<section class="card"><h2>Preflop charts<small>$0.25/$0.50 · $25 stacks</small></h2><div class="chips">';
+  let s = '<section class="card"><h2>Preflop charts<small>' + stakesText(state.hand.stakes || STAKES0).replace(/ /g, "") + ' · ' + PE.bb(50) + ' stacks</small></h2><div class="chips">';
   for (const [k, l] of scs) s += '<button class="chip' + (c.sc === k ? " sel" : "") + '" data-a="ch-sc" data-v="' + k + '">' + l + "</button>";
   s += "</div>";
   const row = (label, key, list) => { let h = '<div><p class="lbl">' + label + '</p><div class="chips">'; for (const p of list) h += '<button class="chip' + (c[key] === p ? " sel" : "") + '" data-a="ch-' + key + '" data-v="' + p + '">' + (EPL[p] || p) + "</button>"; return h + "</div></div>"; };
@@ -4852,7 +4895,7 @@ async function checkOffline(){
     if(!navigator.serviceWorker?.controller||!window.caches){
       status("No active service worker yet. Open online and retry after reloading.");return;
     }
-    const version="gto-review-v27-1";
+    const version="gto-review-v28-1";
     if(!await window.caches.has(version)){status("This release is not cached. Reload online after the update.");return}
     const c=await window.caches.open(version),files=["index.html","drills.js","mtt.js","mttui.js","native.js","manifest.webmanifest","apple-touch-icon.png","icon-192.png","icon-512.png"];
     const found=await Promise.all(files.map(f=>c.match(new URL(f,location.href).href)));
@@ -4969,7 +5012,7 @@ function bankrollTab() {
   if (rows.length > shown.length) s += '<button class="chip ghost" data-a="br-all">Show all ' + rows.length + " sessions</button>";
   return s + "</section>" + brBackup();
 }
-function brBackup() { return '<section class="card"><h2>Backup<small>Players, sessions and results</small></h2>' + backupPanel(!!SES.s) + '<div class="sizing"><h2>Offline access<small>Version 27</small></h2><p class="note" id="offline-status" role="status">'+esc(offlineStatus)+'</p><button class="chip" data-a="offline">Check cached files</button></div></section>'; }
+function brBackup() { return '<section class="card"><h2>Backup<small>Players, sessions and results</small></h2>' + backupPanel(!!SES.s) + '<div class="sizing"><h2>Offline access<small>Version 28</small></h2><p class="note" id="offline-status" role="status">'+esc(offlineStatus)+'</p><button class="chip" data-a="offline">Check cached files</button></div></section>'; }
 function brFieldInput(id, val) {
   if (id === "br-start") { BR.startEdit = val; return; }
   if (!BR.f) return; const k = id.slice(3); if (["date", "hours", "stakes", "buyin", "cashout", "notes"].indexOf(k) < 0) return;
@@ -5089,10 +5132,11 @@ function coverHand(){
 window.addEventListener("pagehide",()=>{coverHand();stopAll();if(CAM.el)camClose()});
 window.addEventListener("pageshow",e=>{if(e.persisted)renderSoon()});
 function render() {
+  PE.setStakes(state.hand.stakes || STAKES0);
   checkpoint();
   if(document.hidden || !prepareView())return;
   const tabs = [["review", "Bot"], ["mtt", "Tournament"], ["charts", "Charts"], ["bankroll", "Bankroll"]];
-  let h = '<header class="top"><h1 class="brand"><button data-a="home" aria-label="GTO Bot home"><img src="icon-192.png" alt="" width="42" height="42" loading="lazy" decoding="async"><span><em>GTO</em> Bot</span></button></h1><span class="stakes">'+(state.tab==="mtt"?"Tournament":"$0.25 / $0.50")+'</span></header>';
+  let h = '<header class="top"><h1 class="brand"><button data-a="home" aria-label="GTO Bot home"><img src="icon-192.png" alt="" width="42" height="42" loading="lazy" decoding="async"><span><em>GTO</em> Bot</span></button></h1><span class="stakes">'+(state.tab==="mtt"?"Tournament":stakesText(stakesNow()))+'</span></header>';
   if(storageWarning)h+='<div class="banner" role="alert">'+esc(storageWarning)+'</div>';
   h += "<main>" + (state.tab === "review" ? reviewTab() : state.tab === "charts" ? chartsTab() : state.tab === "bankroll" ? bankrollTab() : state.tab === "mtt" ? (window.Tourney ? window.Tourney.html() : '<section class="card"><p class="note">Tournament mode did not load. Open the app once with a signal to get it.</p></section>') : reviewTab()) + "</main>";
   h += '<nav class="tabbar" aria-label="Sections"><div role="tablist">';
@@ -5867,7 +5911,7 @@ const H = {
   sizeadj(v, el) { const z = state.ui.sizing; if (!z) return; z.fresh = true; z.amt = Math.max(0, rC(r1(z.amt) + +v / PE.BBV, +el.dataset.max)); },
   "su-n"(v) { const U = SES.setup, n = +v; U.n = n; U.seats = U.seats.slice(0, n); while (U.seats.length < n) U.seats.push(null); if (U.seats.indexOf("bot") < 0) U.seats[0] = "bot"; if (U.btn >= n) U.btn = 0; U.edit = null; },
   "su-edit"(v) { SES.setup.edit = SES.setup.edit === +v ? null : +v; },
-  "su-pick"(v) { const U = SES.setup, i = U.edit; if (i == null) return; if (v === "bot") { const j = U.seats.indexOf("bot"); if (j >= 0) U.seats[j] = U.seats[i]; } if(U.seats[i]==="bot" && v!=="bot")return; U.seats[i] = v || null; U.edit = null; },
+  "su-pick"(v) { const U = SES.setup, i = U.edit; if (i == null) return; if (v === "bot") { const j = U.seats.indexOf("bot"), t = U.st ||= {}; if (j >= 0) { U.seats[j] = U.seats[i]; [t[i], t[j]] = [t[j], t[i]]; } } if(U.seats[i]==="bot" && v!=="bot")return; U.seats[i] = v || null; U.edit = null; },
   "su-new"() { const el = document.getElementById("su-name"), nm = el && el.value.trim(); if (!nm) { state.ui.toast = "Type a name first."; return; } const U = SES.setup; if(U.seats[U.edit]==="bot"){state.ui.toast="Move the bot to another seat first.";return} U.seats[U.edit] = rosterAdd(nm); U.edit = U.seats.indexOf(null) >= 0 ? U.seats.indexOf(null) : null; },
   "su-recover"(){SES.setup.recover=!SES.setup.recover},
   recover(){
@@ -5880,13 +5924,14 @@ const H = {
     stopSolves();delete SES.s.draft;saveSes();sesNewHand();
   },
   resumeAck(){state.ui.recovered=false;state.ui.follow=true},
-  "su-track"(){SES.setup.track=!SES.setup.track},
+  "su-track"(){const U=SES.setup;if(!U.track&&setupMoney(U).mixed){U.track=true;state.ui.toast="Stacks are different, so they carry between hands.";return}U.track=!U.track;if(!U.track&&setupMoney(U).mixed)state.ui.toast="Stacks are different, so they carry between hands."},
+  "su-stakes"(v){const U=SES.setup,[a,b]=v.split("/").map(Number);U.sb=a.toFixed(2);U.bb=b.toFixed(2)},
   carry(){
     const S=SES.s,h=state.hand;if(h.pre.acts.length)return;
     S.track=!S.track;S.chips={};S.verify={};
     if(S.track){
       const m=sesMap();h.stacks||={};
-      for(const p in m.byPos)if(m.byPos[p]!=="bot")S.chips[m.byPos[p]]=h.stacks[p]??=50;
+      for(const p in m.byPos)if(m.byPos[p]!=="bot")S.chips[m.byPos[p]]=h.stacks[p]??=startOf(S,m.byPos[p]);
     }else h.stacks={};
     state.ui.limits=!!S.track;saveSes();touch();
   },
@@ -5894,13 +5939,16 @@ const H = {
   "su-btn"(v) { SES.setup.btn = +v; },
   "su-start"() {
     const U=SES.setup;if(!U||!U.seats.includes("bot"))return;
+    const M=setupMoney(U);if(M.err){state.ui.toast=M.err;return}
+    const stakes={sb:M.sb,bb:M.bb};if(!PE.setStakes(stakes)){state.ui.toast="Check the blinds.";return}
+    const inBB=v=>Math.min(2000,Math.max(2,r1(v/M.bb)));
     const taken=new Set(U.seats.filter(Boolean).map(pname));let k=2;
     U.seats=U.seats.map(id=>{
       if(id)return id;
       while(taken.has("Player "+k))k++;
       return rosterAdd("Player "+k++);
     });
-    SES.s = { seats: U.seats.slice(), btn: U.btn, hands: 0, net: 0, h2h: {}, hp: {}, big: 0, rebuys: 0, stack: 50, ex: true, track:!!U.track, recover:!!U.recover, chips:{}, verify:{}, ts: Date.now() }; SES.setup = null; SES.view = null; SES.undo = null; saveSes(); sesNewHand(); window.scrollTo(0, 0);
+    SES.s = { seats: U.seats.slice(), btn: U.btn, hands: 0, net: 0, h2h: {}, hp: {}, big: 0, rebuys: 0, stakes, buyin: inBB(M.buy), start: Object.fromEntries(U.seats.map((id,i)=>[id,inBB(M.seats[i])])), stack: inBB(M.seats[U.seats.indexOf("bot")]), ex: true, track:!!U.track||M.mixed, recover:!!U.recover, chips:{}, verify:{}, ts: Date.now() }; SES.setup = null; SES.view = null; SES.undo = null; saveSes(); sesNewHand(); window.scrollTo(0, 0);
   },
   sv(v) { SES.view = SES.view === v ? null : v; SES.move = null; },
   sx() { SES.s.ex = !SES.s.ex; saveSes(); },
@@ -6048,6 +6096,7 @@ document.addEventListener("click", async ev => {
   await fn(el.dataset.v, el); render();
 });
 document.addEventListener("input", ev => {
+  if (ev.target.dataset && ev.target.dataset.su) { setupInput(ev.target); return; }
   if (ev.target.id === "rs-text" && SES.rs) { SES.rs.text = ev.target.value; if(SES.rs.ready){SES.rs.ready=false; const b=document.querySelector('[data-a="rsdo"]');if(b){b.dataset.a="rscheck";b.textContent="Check backup"}} }
   if (ev.target.id && ev.target.id.indexOf("br-") === 0) brFieldInput(ev.target.id, ev.target.value);
   if (ev.target.id === "size-input" && state.ui.sizing) { state.ui.sizing.amt = (parseFloat(ev.target.value) || 0) / PE.BBV; const b = document.getElementById("size-ok"); if (b) b.textContent = sizeOkLabel(state.ui.sizing); }
@@ -6055,7 +6104,7 @@ document.addEventListener("input", ev => {
 document.addEventListener("change", ev => {
   if(ev.target.id==="chart-stack"){
     const value=Number(ev.target.value);
-    explore.stack=value>0?Math.min(2000,Math.max(2,r1(value*2))):50;
+    explore.stack=value>0?Math.min(2000,Math.max(2,r1(value/PE.BBV))):50;
     state.ch.cell=null;render();return;
   }
   if(ev.target.dataset.limit && !state.hand.pre.acts.length){
