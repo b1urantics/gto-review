@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="GTO Review">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=28-1">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=28-1">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=29-1">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=29-1">
 <meta name="theme-color" content="#06101d">
 <title>GTO Bot</title>
 <style>
@@ -955,6 +955,43 @@ const fromBook=(order,u,post,h,v,depth=50)=>{
   for(const k of ["three","flat","jam","call","vsJam"])result[k]=blend(k);
   return result;
 };
+let BOOKS = [];
+function loadBooks(buf) {   // Uint8Array: header length, header, 169 bytes per decision
+  const n = new DataView(buf.buffer, buf.byteOffset).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + n))), D = buf.subarray(4 + n); BOOKS = H.map(h => ({ ...h, D })); bookRows.clear(); for (const m of [memo]) m.clear(); return BOOKS.length;
+}
+const bookRows = new Map();
+function bookAt(path, levs, depth) {   // levs: price faced at this point, in units, and the first raise
+  if (!BOOKS.length || STRAD || depth < 20 - 1e-9) return null;
+  const N = SEATS.length, at = b => (N === 2 || b.n === 2 ? (b.n === N ? path : null) : b.n >= N ? "f".repeat(b.n - N) + path : path.startsWith("f".repeat(N - b.n)) ? path.slice(N - b.n) : null), fr = path.indexOf("r"), first = path.search(/[cr]/), limped = first >= 0 && path[first] === "c" && first < N - 2 && N > 2 ? 1 : 0, open = fr < 0 ? 2.5 : levs.open - (first === N - 2 && fr === first ? 0.5 : 0);
+  const all = BOOKS.filter(b => b.limp === limped && at(b) != null); if (!all.length) return null;
+  const sbs = [...new Set(all.map(b => b.sb))].sort((a, b) => Math.abs(a - SBB) - Math.abs(b - SBB)); let C = all.filter(b => b.sb === sbs[0]); { const d = C.map(b => b.depth); if (depth < Math.min(...d) * 0.8 || depth > Math.max(...d) * 1.6) C = all.filter(b => b.sb === 0.5); }
+  if (!limped && fr >= 0 && (open < 1.9 || open > 6.6)) return null;
+  const pickDepth = L => { const ds = [...new Set(L.map(b => b.depth))].sort((a, b) => a - b); let hi = ds.findIndex(x => x >= depth); if (hi < 0) return depth <= ds.at(-1) * 2 ? [[ds.at(-1), 1]] : null; if (!hi) return depth >= ds[0] * 0.8 ? [[ds[0], 1]] : null; if (ds[hi] === depth) return [[depth, 1]]; const t = (depth - ds[hi - 1]) / (ds[hi] - ds[hi - 1]); return [[ds[hi - 1], 1 - t], [ds[hi], t]]; };
+  const get = L => { const w = pickDepth(L); if (!w) return null; const o = []; for (const [d, k] of w) { const b = L.find(x => x.depth === d), e = b.p[at(b)]; if (!e) continue; const jam = e[1] >= d - 0.01, face = e[2] >= d - 0.01, real = levs.lev >= depth - 0.01; if (face !== real) continue; if (fr >= 0 && !face && levs.nr > 1 && (levs.lev / e[2] < 0.62 || levs.lev / e[2] > 1.6)) continue; o.push({ b, e, k, jam }); } if (!o.length) return null; if (o.length === 2 && o[0].jam !== o[1].jam) { o.sort((x, y) => y.k - x.k); o.length = 1; } return o; };
+  const sizes = [...new Set(C.map(b => b.open))].sort((a, b) => a - b); let parts;
+  if (limped || sizes.length < 2 || fr < 0 || open <= sizes[0]) parts = (get(C.filter(b => b.open === sizes[0])) || []).map(x => ({ ...x }));
+  else { const t = Math.min(1, (open - sizes[0]) / (sizes[1] - sizes[0])), a = get(C.filter(b => b.open === sizes[0])), z = get(C.filter(b => b.open === sizes[1])); if (!a || !z) { if (!(a ? t < 0.35 : z ? t > 0.65 : false)) return null; parts = a || z; } else { if (a[0].jam !== z[0].jam) parts = t < 0.5 ? a : z; else parts = a.map(x => ({ ...x, k: x.k * (1 - t) })).concat(z.map(x => ({ ...x, k: x.k * t }))); } }
+  if (!parts.length) return null;
+  const id = parts.map(x => x.b.depth + ":" + x.b.open + ":" + x.b.sb + ":" + x.b.limp + ":" + x.b.n + ":" + x.e[0] + ":" + x.k.toFixed(3)).join("|"); let R = bookRows.get(id); if (R) return R;
+  const r = new Float32Array(169), c = new Float32Array(169); let z = 0; for (const x of parts) { z += x.k; const o = x.e[0] * 169; for (let i = 0; i < 169; i++) { const v = x.b.D[o + i]; c[i] += x.k * (v >> 4) / 15; r[i] += x.k * (v & 15) / 15; } }
+  for (let i = 0; i < 169; i++) { c[i] /= z; r[i] /= z; } const top = parts.slice().sort((a, b) => b.k - a.k)[0];
+  R = { r, c, jam: top.jam, ratio: top.e[1] / top.e[2], to: top.e[1], can: top.e[1] > 0 }; if (bookRows.size > 400) bookRows.clear(); bookRows.set(id, R); return R;
+}
+let STRAD = false;
+const bookDepth = (st, p, q) => Math.min(st.limits[p], q ? st.limits[q] : Math.max(...st.order.filter(x => !st.folded[x] && x !== p).map(x => st.limits[x])));
+function bookNode(st, hero) { const R = st.raises; return bookAt(st.path, { lev: st.bet, open: R[0]?.amt, nr: R.length }, bookDepth(st, hero, R.length ? R[R.length - 1].seat : null)); }
+/* a seat's hands after everything it has done: the solved chance of each of its plays, multiplied */
+function bookRange(st, real) {
+  if (!BOOKS.length || STRAD) return null; let w = null, lev = 1, open = 0, nr = 0, path = "", last = null;
+  for (const a of st.hist) {
+    if (a.seat === real) {
+      if (a.t === "c" && !nr && !(real === "BB" && lev <= 1) && !(real === "SB" && !/[cr]/.test(path))) return null;   // people limp far wider than a solver does: keep the loose limping range
+      const e = bookAt(path, { lev, open, nr }, bookDepth(st, real, last || a.seat === real && nr ? last : null)); if (!e) return null; const f = a.t === "r" ? e.r : e.c; w = w ? Float32Array.from(w, (x, i) => x * f[i]) : Float32Array.from(f);
+    }
+    path += a.t; if (a.t === "r") { if (!nr) open = a.amt; nr++; lev = a.amt; last = a.seat; }
+  }
+  return w && rangePct(w) > 0.002 ? w : null;
+}
 function matchBook(st,o,v){
   if(st.limpers||st.order.length<5)return null;
   const D=v?Math.min(st.limits[o],st.limits[v]):Math.min(st.limits[o],Math.max(...st.order.filter(p=>!st.folded[p]&&p!==o).map(p=>st.limits[p])));
@@ -1117,13 +1154,21 @@ function recPre(st, hero, ci, cn) {
     }
     ctx = "Facing a " + (nR+1) + "-bet with " + bb(STACK) + " stacks you are playing for stacks. Continue only with hands happy to get all the chips in.";
   }
+  const nb = depth >= 20 - 1e-9 ? bookNode(st, hero) : null;
+  if (nb && (toCall > 0 || nb.can)) {
+    r = legal.canRaise && nb.can ? nb.r : ZERO; c = nb.c; usedBook = false; depthNote = "";
+    if (nb.can) { const jam = nb.jam || STACK <= last?.amt; size = jam ? STACK : nR === 0 ? (st.limpers ? nb.to * U : openSize(eh) * U) : chip(last.amt * nb.ratio); if (size >= 0.45 * EFF) size = STACK; rl = nR === 0 ? "raise" : (nR + 2) + "-bet"; if (size >= STACK) rl += " all-in"; }
+    if (nR === 0 && eh === "SB" && !st.limpers) cl = toCall > 0 ? "complete" : "check"; else cl = toCall > 0 ? "call" : "check";
+    if (toCall <= 0) c = Float32Array.from(r, x => 1 - x);
+    ctx = "Solved over whole hands at this depth: raise " + pct(rangePct(r)) + (toCall > 0 ? ", call " + pct(rangePct(c)) : "") + " of the hands that get here from this seat.";
+  }
   // Short all-ins, squeezes after a flat call and tiny 3-bets: the fixed charts ignore the price, so add every call the price pays for.
   if (nR) {
     const allin = last.amt >= Math.min(st.limits[last.seat], STACK) - 0.01, d = last.amt / U, o = R[0].seat;
     const flatted = nR === 2 && mine === 0 && st.lines[hero].some(x => x.t === "call");
     const cheap = nR === 2 && mine === 1 && o === hero && !allin && last.amt <= 2.2 * R[0].amt;
     const priced = allin && (nR === 1 ? !shove : nR === 2 ? (mine === 0 ? d < 25 : !shove) : !(R[1].seat === hero && last.seat === o));
-    if (priced || flatted || cheap) {
+    if (!nb && (priced || flatted || cheap)) {
       let V;
       if (nR === 1) V = nashPush(st.eff(o), Math.min(depth, d));
       else if (nR === 2 && allin && d < 20) {
@@ -1228,7 +1273,7 @@ function recPre(st, hero, ci, cn) {
   if (U > 1 && !usedBook) why += " With the straddle on, the straddle acts as the big blind: stacks are effectively half as deep and seats are treated by how many players act behind them, so these ranges are a rougher guide.";
   if (toCall > 0 && !shove && nR > 0) why += " You are getting " + pct(toCall / (pot + toCall)) + " pot odds on a call of " + bb(toCall) + ".";
   size = Math.min(STACK, size || STACK);   // a raise can never be more than the stack
-  return { street: "Preflop", book:usedBook, ex, raiseAmt: chipTo(size, STACK), rec: { type: order[0], amt: order[0] === "raise" ? chipTo(size, STACK) : undefined }, bestLabel: nm(order[0]) + (f[order[1]] >= 0.25 ? ", or " + nm(order[1]).toLowerCase() + " (mixed)" : ""), freqs: f, raiseLabel: cap(rl), callLabel: cap(cl), why, chart: { r: r === ZERO ? null : r, c: c === ZERO ? null : c, title }, ci };
+  return { street: "Preflop", book:usedBook || !!nb, ex, raiseAmt: chipTo(size, STACK), rec: { type: order[0], amt: order[0] === "raise" ? chipTo(size, STACK) : undefined }, bestLabel: nm(order[0]) + (f[order[1]] >= 0.25 ? ", or " + nm(order[1]).toLowerCase() + " (mixed)" : ""), freqs: f, raiseLabel: cap(rl), callLabel: cap(cl), why, chart: { r: r === ZERO ? null : r, c: c === ZERO ? null : c, title }, ci };
 }
 function seatRange(st, real) {
   const w = seatRange0(st, real), q = PROF && PROF[real];
@@ -1251,6 +1296,7 @@ function seatRange(st, real) {
   return w;
 }
 function seatRange0(st, real) {
+  const solved = bookRange(st, real); if (solved) return solved;
   const seat = st.eff(real), L = st.lines[real], R = st.raises, last = L[L.length - 1], lr = L.slice().reverse().find(x => x.t === "raise");
   if(R.length){
     const o=R[0].seat,b=R[1]?.seat;
@@ -1348,7 +1394,8 @@ function preflop(hand) {
   const ci = classIdx(hand.cards[0], hand.cards[1]), cn = className(ci);
   const sd = SEATS.length >= 4 && hand.straddle === "UTG" ? SEATS[0] : SEATS.length >= 4 && hand.straddle === "BTN" ? "BTN" : null;
   const ORD = sd ? SEATS.slice(SEATS.indexOf(sd) + 1).concat(SEATS.slice(0, SEATS.indexOf(sd) + 1)) : SEATS;   // with a straddle, action starts with the seat after the straddler and the straddler acts last
-  const N = SEATS.length, st = { contrib: {}, folded: {}, acted: {}, bet: sd ? 2 : 1, unit: sd ? 2 : 1, raises: [], lines: {}, limpers: 0, ptr: 0, exNotes: [], order: ORD, limits, at, inc:sd?2:1,
+  STRAD = !!sd;
+  const N = SEATS.length, st = { contrib: {}, folded: {}, acted: {}, bet: sd ? 2 : 1, unit: sd ? 2 : 1, raises: [], path: "", hist: [], lines: {}, limpers: 0, ptr: 0, exNotes: [], order: ORD, limits, at, inc:sd?2:1,
     eff: p => (N === 2 ? (p === "SB" ? "HSB" : "HBB") : FROM_END[Math.min(8, N - 1 - ORD.indexOf(p))]), early: p => N - 1 - ORD.indexOf(p) > 8 };
   SEATS.forEach(p => (st.contrib[p] = p === "SB" ? SBB : p === "BB" ? 1 : 0));
   if (sd) st.contrib[sd] = 2;
@@ -1376,6 +1423,7 @@ function preflop(hand) {
       else st.lines[n].push({ t: "call", n: st.raises.length });
       st.contrib[n] = Math.min(st.bet, limits[n]);
     } else { st.lines[n].push({ t: "raise", n: st.raises.length + 1, limpers: st.limpers }); st.raises.push({ seat: n, amt }); st.inc=Math.max(st.inc,chip(amt-st.bet)); st.bet = amt; st.contrib[n] = amt; st.acted = {}; }
+    { const t = e.type === "fold" ? "f" : e.type === "raise" ? "r" : "c"; st.path += t; st.hist.push({ seat: n, t, amt }); }
     at[n]=st.bet; st.acted[n] = true; st.ptr = (ORD.indexOf(n) + 1) % N; out.log.push(e); out.used = i + 1;
   }
   const pot = SEATS.reduce((s, p) => s + st.contrib[p], 0);
@@ -2607,6 +2655,18 @@ function jointDecision(c) {
     metrics:[["Showdown share",pct(equity)],["Opponents",vs.length],["Joint deals",good],["Price to call",bb(price)]],
     why:"Compared legal actions on "+good+" joint deals without reusing a card. The model estimates who continues, accounts for side pots and splits ties. "+(air?"Avoid low-equity bluffs into multiple ranges. ":"")+"Later streets run to showdown without further bets. Results are approximate."};
 }
+function multiSpot(c) {
+  const { alive, hs, hero, board, caps, contrib, invested, bet, inc, acted, legal, HR, VR, pot } = c; if (alive.length < 2 || alive.length > 6 || legal.behind <= 0) return null;
+  const B = invested[hs], cap = Math.min(caps[hs], Math.max(...c.vs.map(v => caps[v]))), after = pot + legal.toCall, to = [];
+  if (legal.canRaise && cap > bet) {
+    const menu = bet ? [bet + 0.55 * after, bet + 1.1 * after] : [0.33 * pot, 0.66 * pot, pot], spr = (cap - contrib[hs]) / Math.max(1, pot);
+    for (const x of spr < (bet ? 4 : 2.2) ? menu.concat(cap) : menu) { let t = chipTo(Math.max(legal.minTo, x), cap); if (t - contrib[hs] >= 0.75 * (cap - contrib[hs])) t = cap; if (t > bet && (t >= legal.minTo || t === cap) && !to.includes(t)) to.push(t); }
+    if (cap === caps[hs] || cap >= legal.minTo) {} else for (let i = to.length - 1; i >= 0; i--) if (to[i] < legal.minTo) to.splice(i, 1);
+  }
+  const snap = R => ({ n: R.n, c1: R.c1, c2: R.c2, w: Float32Array.from(R.w) }), bits = f => alive.reduce((z, p, i) => z | (f(p) ? 1 << i : 0), 0);
+  return { board: board.slice(), hero: hero.slice(), me: alive.indexOf(hs), names: alive.slice(), players: alive.map(p => ({ ...snap(p === hs ? HR : VR[p]), tot: invested[p] + contrib[p], cap: invested[p] + caps[p] })),
+    base: B, level: B + bet, inc, live: bits(() => true), acted: bits(p => acted[p] && contrib[p] >= bet), raises: c.nRaise, to: to.map(x => B + x), dead: Object.keys(invested).filter(p => !alive.includes(p)).map(p => invested[p] + (contrib[p] || 0)).filter(x => x > 0), pot, toCall: legal.toCall, bet, cap: caps[hs] };
+}
 function analyzePost(hand, P) {
   const hero = hand.cards, hs = hand.heroPos;
   let pot = P.pot, stack = P.stack; const caps={...P.behind}, invested={...P.invested};
@@ -2722,7 +2782,7 @@ function analyzePost(hand, P) {
     const n = nextP();
     if (n) {
       S.next = { who: n, me: n === hs, ...legal(n), pot: S.potNow, mine: contrib[n], theirs: bet, d: null };
-      if (n === hs) { S.next.d = decide(ctx(true)); out.decisions.push(S.next.d); if (s === 2 && out.solver) { S.next.d.solverIdx = heroN++; S.next.d.pending = true; S.next.d.riverLen = out.solver.path.length; } if (s === 1 && out.turnSolver) { S.next.d.turnIdx = heroN++; S.next.d.turnLen = out.turnSolver.path.length; } if (s === 0 && out.flopSolver) { S.next.d.flopIdx = heroN++; S.next.d.flopLen = out.flopSolver.path.length; } }
+      if (n === hs) { { const cx = ctx(true); cx.nRaise = acts.slice(0, used).filter(a => a.type === "bet" || a.type === "raise").length; S.next.d = decide(cx); if (cx.nOpp > 1 || PROF || hand.wantMulti) S.next.d.multi = multiSpot(cx); } out.decisions.push(S.next.d); if (s === 2 && out.solver) { S.next.d.solverIdx = heroN++; S.next.d.pending = true; S.next.d.riverLen = out.solver.path.length; } if (s === 1 && out.turnSolver) { S.next.d.turnIdx = heroN++; S.next.d.turnLen = out.turnSolver.path.length; } if (s === 0 && out.flopSolver) { S.next.d.flopIdx = heroN++; S.next.d.flopLen = out.flopSolver.path.length; } }
       out.status = "action"; out.alive = alive.slice(); return out;
     }
     S.done = true; pot = chip(pot + sum()); for(const p of ord){caps[p]=chip(caps[p]-contrib[p]); invested[p]=chip(invested[p]+contrib[p]);} stack=caps[hs]; init = lastAgg; key.push(JSON.stringify(acts.slice(0, used)) + (lids.length ? "~" + lids.join(".") : ""));
@@ -3315,7 +3375,18 @@ function analyze(hand) {
   }
   return {pre,post};
 }
+function solvedChart(sc, a, b) {   // the same solved ranges the bot plays, at 50 big blinds
+  const o = [...FROM_END].reverse(), i = o.indexOf(a), j = o.indexOf(b), S0 = SEATS, D0 = STRAD; if (!BOOKS.length || i < 0 || o.length !== 9) return null; SEATS = seatsFor(9); STRAD = false;
+  try {
+    const f = (x, y) => "f".repeat(Math.max(0, y - x)), sz = k => (k === 7 ? 3 : 2.5);
+    if (sc === "open") { const q = bookAt(f(0, i), { lev: 1, open: 0, nr: 0 }, 50); return q && q.can ? { r: q.r, c: i === 7 ? q.c : null, rl: "Raise" } : null; }
+    if (sc === "vsopen") { if (j < 0 || j >= i) return null; const q = bookAt(f(0, j) + "r" + f(j + 1, i), { lev: sz(j), open: sz(j), nr: 1 }, 50); return q ? { r: q.r, c: q.c, rl: "3-bet" } : null; }
+    if (sc === "vs3bet") { if (j <= i) return null; const p = f(0, i) + "r" + f(i + 1, j), t = bookAt(p, { lev: sz(i), open: sz(i), nr: 1 }, 50); if (!t) return null; const q = bookAt(p + "r" + "f".repeat(8 - j), { lev: t.to, open: sz(i), nr: 2 }, 50); return q ? { r: q.r, c: q.c, rl: q.jam ? "All-in" : "4-bet" } : null; }
+    return null;
+  } finally { SEATS = S0; STRAD = D0; }
+}
 function chart(sc, a, b) {
+  const solved = solvedChart(sc, a, b); if (solved) return solved;
   const seats=[...FROM_END].reverse();
   const q=sc==="vsopen"?fromBook(seats,1,studyOrder,b,a):fromBook(seats,1,studyOrder,a,sc==="open"?null:b);
   if(q){
@@ -3348,7 +3419,7 @@ function solverLookup(res, path, S) {
   for (const m of res.map) if (m.path.length === path.length && m.path.every((x, i) => near(x, path[i]))) return { acts: m.acts, reach: m.reach };
   return null;
 }
-root.PE = { learn, set learnV(x) { LEARN_V = x; }, coversPath, brCall, fromBook, coverAction, settle, rights, chip, solveStore, solveAll, solverLookup, deepSolverCreate, thinHands, sampleCards, seatsFor, solveRiver, solveRiverSpot, solveCached, solverHands, RANKS, SUITS, POS, get BBV() { return BBV; }, get CHIP() { return CHIP; }, get KB() { return KB; }, get SBB() { return SBB; }, setStakes, cardStr, classIdx, className, parseRange, rangePct, evaluate, describe, texture, preflop, analyze, chart, RFI, bb, pct };
+root.PE = { loadBooks, bookAt, bookRange, learn, set learnV(x) { LEARN_V = x; }, coversPath, brCall, fromBook, coverAction, settle, rights, chip, solveStore, solveAll, solverLookup, deepSolverCreate, thinHands, sampleCards, seatsFor, solveRiver, solveRiverSpot, solveCached, solverHands, RANKS, SUITS, POS, get BBV() { return BBV; }, get CHIP() { return CHIP; }, get KB() { return KB; }, get SBB() { return SBB; }, setStakes, cardStr, classIdx, className, parseRange, rangePct, evaluate, describe, texture, preflop, analyze, chart, RFI, bb, pct };
 })(typeof window !== "undefined" ? window : globalThis);
 
 </script>
@@ -3678,6 +3749,53 @@ function solveStreets(A) {
   if (jobs.fast && !live.fast) endJob("fast");
   if (jobs.brute && !live.brute) endJob("brute");
 }
+/* The whole hand is played out over sampled deals, every street to the river, with side pots. Two workers solve it with different luck and their answers are averaged.
+   With reads, each opponent in the model first learns to fold and bet as often as the real player does. */
+const MNAT = (() => { try { const N = window.NATIVE && window.NATIVE.multi; if (!NAT || !N) return null; const m = { exports: {} }; new Function("module", "globalThis", "self", N.js)(m, m, m); return m.createMultiSolver ? { wasm: N.wasm, js: N.js, readsFor: m.readsFor } : null; } catch (e) { return null; } })();
+let multiJob = null, multiOff = 0; const multiDone = new Map();
+function endMulti() { const j = multiJob; multiJob = null; if (!j) return; try { j.workers.forEach(w => w.terminate()); URL.revokeObjectURL(j.url); } catch (e) { /* ignore */ } }
+function multiWorker() {
+  self.onmessage = e => {
+    const { spot, reads, seed, rounds, ms } = e.data; let v = null; try { v = createMultiSolver(spot, { seed, exact: 3, reads: !!reads }, MB64); if (!v) throw 0; if (reads) v.fit(reads, 2500, 6);
+      const t0 = Date.now(); let sent = false, last = 0;
+      while (v.iter < rounds && Date.now() - t0 < ms) { if (!v.run(2500)) throw 0; const t = Date.now() - t0; if (!sent && (v.iter > 40000 || t > 350)) { sent = true; postMessage({ preview: v.result() }); } if (t - last > 150) { last = t; postMessage({ p: Math.min(0.99, Math.max(v.iter / rounds, t / ms)) }); } }
+      postMessage({ result: v.result() });
+    } catch (err) { postMessage({ fail: true }); }
+  };
+}
+const multiMix = L => { const n = L.reduce((a, r) => a + r.iters, 0), k = L[0].freq.length, at = f => Array.from({ length: k }, (_, i) => L.reduce((a, r) => a + r[f][i] * r.iters, 0) / n), f = at("freq").map(x => (x < 0.04 ? 0 : x)), z = f.reduce((a, b) => a + b, 0); return { freq: f.map(x => x / z), ev: at("ev"), iters: n }; };
+function seatProfiles() { const m = sesMap(), o = {}; for (const pos in m.byPos) { const id = m.byPos[pos]; if (id !== "bot" && SES.roster[id]) o[pos] = engineProfile(SES.roster[id]); } return o; }
+/* returns null (not needed here), "run" (first answer pending or improving) or "done" */
+function multiStep(pend) {
+  if (!MNAT || multiOff > 2 || !pend || pend.pre || pend.d.terminal) { endMulti(); return null; }
+  const p1 = SES.s.ex && prepared?.adjusted ? pendingOf(prepared.adjusted) : null, street = state.A.post.streets.length - 1; let spot = pend.d.multi, reads = null, ex = null;
+  if (p1 && p1.key === pend.key && p1.d.multi) { reads = MNAT.readsFor(p1.d.multi.names, p1.d.multi.me, street, seatProfiles()); if (reads.some(Boolean)) { spot = p1.d.multi; ex = (p1.d.ex || []).concat(prepared.adjusted.post.exNotes || []); } else reads = null; }
+  if (!spot) { endMulti(); return null; }
+  const key = pend.key + "|" + spot.names.join() + "|" + spot.board + "|" + spot.hero + "|" + spot.players.map(p => p.tot + "/" + p.cap) + "|" + JSON.stringify(state.hand.pre.acts) + JSON.stringify(state.hand.streets.map(s => s.acts)) + "|" + JSON.stringify(reads);
+  const show = (R, final) => {
+    const x = multiMix(R), mine = spot.players[spot.me].tot, lab = (spot.toCall > 0 ? ["fold", "call"] : ["check"]).map(type => ({ type })).concat(spot.to.map(t => ({ type: spot.bet > 0 ? "raise" : "bet", amt: t - spot.base })));
+    const acts = lab.map((a, i) => ({ ...a, allin: a.amt !== undefined && a.amt >= spot.cap - 0.01, toCall: spot.toCall, pot: spot.pot, freq: x.freq[i], lateEV: x.ev[i] + mine })).filter(a => a.freq > 0), d = pend.d, n = pend.n, base = d.solver ? d.bestLabel : null;
+    const live = spot.names.length, how = "Played out " + Number(x.iters).toLocaleString("en-US") + " sampled deals " + (live > 2 ? "for all " + live + " players" : "for both players") + " to the river, with every fold, call and raise by everyone, and side pots.";
+    if (final) { applySolver(d, { acts }, null, n); d.solverTag = reads ? "Solved against reads" : live + "-way solver"; d.why = how + (reads ? " Each player in the model folds and bets about as often as they really have." : "") + " It can only be as good as the estimated ranges."; d.multiSolve = true; }
+    else { const m = acts.map(a => PE.coverAction(a, n)).sort((a, b) => b.freq - a.freq); d.quickHeuristic ||= d.rec; d.solver = null; d.quickMix = m; d.preview = x.iters; d.rec = { type: m[0].type, amt: m[0].amt }; d.bestLabel = solverName(m[0]) + " · preliminary"; d.why = how + " Still solving."; }
+    if (reads) d.readPick = { reasons: [...new Set(reads.map((r, i) => r && readWords(spot.names[i], r)).filter(Boolean).concat(ex))].slice(0, 4), balanced: base };
+  };
+  const done = multiDone.get(key); if (done) { endMulti(); if (!done.length) return null; show(done, true); return "done"; }
+  if (!multiJob || multiJob.key !== key) {
+    endMulti(); const job = multiJob = { key, workers: [], out: [], pre: [], t0: Date.now(), left: 0 };
+    const finish = () => { if (multiJob !== job) return; if (multiDone.size > 30) multiDone.delete(multiDone.keys().next().value); if (!job.out.length) multiOff++; multiDone.set(key, job.out); endMulti(); renderSoon(); };
+    try {
+      job.url = URL.createObjectURL(new Blob([MNAT.js + "\nconst MB64=" + JSON.stringify(MNAT.wasm) + ";\n(" + multiWorker + ")();"], { type: "text/javascript" }));
+      const K = (navigator.hardwareConcurrency || 4) > 1 ? 2 : 1; job.left = K;
+      for (let i = 0; i < K; i++) { const w = new Worker(job.url); job.workers.push(w); const end = r => { if (multiJob !== job) return; if (r) job.out.push(r); if (!--job.left) finish(); };
+        w.onmessage = ev => { if (multiJob !== job) return; const m = ev.data; if (m.preview) { job.pre.push(m.preview); renderSoon(); } else if (m.result) end(m.result); else if (m.fail) end(null); else if (!i) { job.pct = m.p; } };
+        w.onerror = () => end(null); w.postMessage({ spot, reads, seed: 11 + 7919 * i, rounds: 400000, ms: 3500 }); }
+    } catch (e) { multiDone.set(key, []); endMulti(); return null; }
+  }
+  if (multiJob && multiJob.pre.length) show(multiJob.pre, false); else pend.d.multiWait = true;
+  return "run";
+}
+function readWords(pos, r) { const who = nameAt(pos), o = []; if (r.fold <= -0.05) o.push("folds less than most"); else if (r.fold >= 0.05) o.push("folds more than most"); if (r.bet >= 1.2) o.push("bets a lot"); else if (r.bet <= 0.8) o.push("rarely bets"); return o.length ? who + " " + o.join(" and ") + "." : null; }
 /* One strip for the street being played: which solver is working, how far along it is, and what it says. */
 function solverStrip(A) {
   if(sesOn()&&!BOT.reveal && !jobs.river)return "";
@@ -3690,7 +3808,7 @@ function solverStrip(A) {
   const P = A.post, L = P.streets[P.streets.length - 1]; if (!L || !L.next) return "";
   const st = ["flop", "turn", "river"][L.s], name = st[0].toUpperCase() + st.slice(1), snap = st === "river" ? P.solver : P[st + "Solver"];
   const d = L.next.d && L.next.who === state.hand.heroPos ? L.next.d : L.next.d || null;
-  if (!snap) return box('<p class="svq">' + name + " solver: off</p>" + '<p class="note">With ' + L.players.length + " players at the start of this street the bot uses sampled joint deals or its quick model.</p>");
+  if (!snap) return box('<p class="svq">' + name + " solver: off</p>" + '<p class="note">With ' + L.players.length + " players at the start of this street, the bot solves its decision when it is its turn.</p>");
   const mode = st === "river" ? "river" : "fast", j = jobs[mode] && jobs[mode].snapKey === snap.key ? jobs[mode] : (st !== "river" && jobs.brute && jobs.brute.snapKey === snap.key ? jobs.brute : null);
   if (j) return box(bar(j === jobs.brute ? "brute" : mode, name + (j === jobs.brute ? " brute force" : " solver"), Math.floor(j.pct * 100), true) + '<p class="note">Keep entering the hand. The answer shows here when it finishes.</p>');
   if(sesOn()&&!BOT.reveal)return "";
@@ -4273,7 +4391,7 @@ function botRecord(d){
   return {botNote:{method,play:p.label,why:why.slice(0,1200),detail:p.detail}};
 }
 function decisionMethod(d){
-  return d.solver?"Heads-up solve":d.preview?"Solver preview":d.terminal?"All-in pot odds":d.multiCfr?(d.multiCfr.players?d.multiCfr.players+"-way sampled CFR":"Three-way CFR+"):d.extended===1?"3-bet flop model":d.extended===2?"Straddled flop model":d.flopModel?"Flop model":d.turnModel?"Turn model":d.freqs?"Preflop range":"Quick model";
+  return d.multiSolve?(d.solverTag||"Multiway solve"):d.solver?"Heads-up solve":d.preview?"Solver preview":d.terminal?"All-in pot odds":d.multiCfr?(d.multiCfr.players?d.multiCfr.players+"-way sampled CFR":"Three-way CFR+"):d.extended===1?"3-bet flop model":d.extended===2?"Straddled flop model":d.flopModel?"Flop model":d.turnModel?"Turn model":d.freqs?"Preflop range":"Quick model";
 }
 function recordedBotNotes(h,live=false){
   let text="";
@@ -4458,13 +4576,13 @@ function botPick(d, n, pre, r) {
   const second=d.mix2??0.35; const rec = d.rec2 && r < second ? d.rec2 : d.rec;
   return { type: rec.type, amt: rec.amt, label: nm(rec), mix: d.rec2 ? "close spot: " + nm(d.rec).toLowerCase() + " about "+PE.pct(1-second)+", " + nm(d.rec2).toLowerCase() + " about "+PE.pct(second) : "" };
 }
-const waitTag = d => (d.solving ? '<span class="tag wait">Solving the river…</span>' : d.sv && (d.sv.fast === "run" || d.sv.brute === "run") ? '<span class="tag wait">Solving the ' + d.sv.street + "…</span>" : "");
+const waitTag = d => (multiJob && !d.solver ? '<span class="tag wait">Solving…</span>' : d.solving ? '<span class="tag wait">Solving the river…</span>' : d.sv && (d.sv.fast === "run" || d.sv.brute === "run") ? '<span class="tag wait">Solving the ' + d.sv.street + "…</span>" : "");
 function recCard(d, id, done) {
   if(done&&sesOn()&&!BOT.reveal)return "";
   if (d.pick && d.pick.hold && !done) return '<div class="vd fresh"><div class="vh"><span class="pill">Bot plays</span>' + waitTag(d) + '</div><p class="best">' + (d.preview ? esc(d.pick.label) : "Thinking…") + '</p><p class="note">' + (d.preview ? "The solver’s first answer. It is still solving in full, so this can change in the next few seconds. Wait for the best answer, or play this one now." : "The solver is working on this spot. Its first answer shows here in about a second.") + "</p>" + svBox(d, true) + '<div class="chips"><button class="chip" data-a="botnow">' + (d.preview?"Play this now":"Play the quick answer now") + '</button></div></div>';
   if (d.pick && !done) {
     let h = '<div class="vd fresh' + (d.pick.exploit ? " exv" : "") + '"><div class="vh"><span class="pill">Bot plays</span>' + (d.pick.exploit ? '<span class="tag ex">Exploit</span>' : d.pick.locked ? '<span class="tag">'+esc(d.pick.method||"Locked")+'</span>' : d.solver ? '<span class="tag">' + d.solverTag + "</span>" : waitTag(d)) + '</div><p class="best">' + esc(d.pick.label) + "</p>";
-    if (d.pick.exploit && BOT.why) h += '<div class="exbox"><b>Exploit</b><ul>' + d.pick.reasons.map(x => "<li>" + esc(x) + "</li>").join("") + '</ul><p>Balanced play would be: <strong>' + esc(d.pick.balanced) + "</strong></p></div>";
+    if (d.pick.exploit && BOT.why) h += '<div class="exbox"><b>Exploit</b><ul>' + d.pick.reasons.map(x => "<li>" + esc(x) + "</li>").join("") +'</ul>' + (d.pick.balanced ? '<p>Balanced play would be: <strong>' + esc(d.pick.balanced) + "</strong></p>" : "") + "</div>";
     if(BOT.why)h+=decisionView(d.pick.detail,!!d.pick.exploit);
     if (d.pick.mix && BOT.why && (!d.pick.detail||d.pick.exploit)) h += '<p class="note">Mixed spot, rolled for you: ' + esc(d.pick.mix) + ".</p>";
     if (d.pick.locked && !d.pick.exploit) h += '<p class="note">This play is locked for the current action.</p>';
@@ -4689,6 +4807,7 @@ function playKey(){
   return JSON.stringify([state.hand,SES.s?.ex,SES.s?.seats,SES.s?.btn]);
 }
 function stopSolves(){
+  endMulti();
   for(const m of Object.keys(jobs))endJob(m);
   clearTimeout(BOT.holdT);
 }
@@ -4727,15 +4846,18 @@ function reviewTab() {
     }
   }
   if(live)clearTimeout(BOT.holdT);
+  if(!pend||locked||!solve)endMulti();
   if(pend){
     const d=pend.d;
     if(locked)d.pick=locked;
     else{
+      const mw=solve?multiStep(pend):null;
       const roll=BOT.rolls[pend.key]??=Math.random();
       d.pick=botPick(d,pend.n,pend.pre,roll);
-      exploitPick(pend);
+      if(!mw)exploitPick(pend);
+      else if(d.readPick&&mw==="done"){Object.assign(d.pick,{exploit:true,reasons:d.readPick.reasons.length?d.readPick.reasons:["Solved against how these players have been playing."],balanced:d.readPick.balanced})}
       d.pick.method=decisionMethod(d);d.pick.explanation=d.why;d.pick.detail=decisionSnapshot(d);
-      const slow=!d.pick.exploit&&!d.solver&&(d.solving||["run","wait"].includes(d.sv?.fast));
+      const slow=!d.pick.exploit&&(mw==="run"||!d.solver)&&(mw==="run"||d.solving||["run","wait"].includes(d.sv?.fast));
       if(slow){
         const limit=d.sv?.street==="flop"?90000:30000;
         if(BOT.clock?.key!==key)BOT.clock={key,until:Date.now()+limit};
@@ -4771,14 +4893,14 @@ function reviewTab() {
   if (A.post) {
     const P = A.post;
     const hi = P.order.indexOf(state.hand.heroPos), nP = P.order.length;
-    s += '<p class="ctx" style="margin:0 2px">' + esc(P.kind) + ", " + (nP === 2 ? "heads-up" : nP + "-way") + " against <b>" + P.villains.join(", ") + "</b>. You act <b>" + (hi === nP - 1 ? "last" : hi === 0 ? "first" : "in the middle") + "</b> after the flop." + (nP > 2 ? " Joint deals estimate multiway outcomes." : "") + "</p>";
+    s += '<p class="ctx" style="margin:0 2px">' + esc(P.kind) + ", " + (nP === 2 ? "heads-up" : nP + "-way") + " against <b>" + P.villains.join(", ") + "</b>. You act <b>" + (hi === nP - 1 ? "last" : hi === 0 ? "first" : "in the middle") + "</b> after the flop." + (nP > 2 ? " The solver plays out everyone’s hands to the river." : "") + "</p>";
     P.streets.forEach((S, i) => { if (i === P.streets.length - 1) s += solverStrip(A); s += streetCard(S, P, i === P.streets.length - 1); });
     if (P.endNote) s += '<p class="note" style="margin:0 2px">' + esc(P.endNote) + "</p>";
   }
   if (BOT.on) s += sesEndPanel(A); else s += summary(all);
 
   if (state.ui.toast) s += '<p class="note" role="status">' + esc(state.ui.toast) + "</p>";
-  s += '<p class="foot">No rake · ' + stepText(PE.CHIP) + ' chips. Opening ranges are estimates. At supported depths the app blends position-specific all-in subgames with chart frequencies. Heads-up solvers use estimated ranges and a limited bet tree. Three-way pots can use a limited betting tree. Multiway estimates use joint deals and check down future streets.</p>';
+  s += '<p class="foot">No rake · ' + stepText(PE.CHIP) + ' chips. Preflop ranges come from solving whole hands offline, blended between stack sizes. After the flop, the bot solves each spot on your phone against estimated ranges with a few bet sizes. Uneven blinds, straddles and very short stacks use closer estimates.</p>';
   return s;
 }
 
@@ -4895,9 +5017,9 @@ async function checkOffline(){
     if(!navigator.serviceWorker?.controller||!window.caches){
       status("No active service worker yet. Open online and retry after reloading.");return;
     }
-    const version="gto-review-v28-1";
+    const version="gto-review-v29-1";
     if(!await window.caches.has(version)){status("This release is not cached. Reload online after the update.");return}
-    const c=await window.caches.open(version),files=["index.html","drills.js","mtt.js","mttui.js","native.js","manifest.webmanifest","apple-touch-icon.png","icon-192.png","icon-512.png"];
+    const c=await window.caches.open(version),files=["index.html","drills.js","mtt.js","mttui.js","native.js","preflop.dat","manifest.webmanifest","apple-touch-icon.png","icon-192.png","icon-512.png"];
     const found=await Promise.all(files.map(f=>c.match(new URL(f,location.href).href)));
     const n=found.filter(x=>x?.ok).length;
     status(n===files.length?files.length+" of "+files.length+" files cached. Try reopening in Airplane Mode.":n+" of "+files.length+" files cached. Open online to finish setup.");
@@ -5012,7 +5134,7 @@ function bankrollTab() {
   if (rows.length > shown.length) s += '<button class="chip ghost" data-a="br-all">Show all ' + rows.length + " sessions</button>";
   return s + "</section>" + brBackup();
 }
-function brBackup() { return '<section class="card"><h2>Backup<small>Players, sessions and results</small></h2>' + backupPanel(!!SES.s) + '<div class="sizing"><h2>Offline access<small>Version 28</small></h2><p class="note" id="offline-status" role="status">'+esc(offlineStatus)+'</p><button class="chip" data-a="offline">Check cached files</button></div></section>'; }
+function brBackup() { return '<section class="card"><h2>Backup<small>Players, sessions and results</small></h2>' + backupPanel(!!SES.s) + '<div class="sizing"><h2>Offline access<small>Version 29</small></h2><p class="note" id="offline-status" role="status">'+esc(offlineStatus)+'</p><button class="chip" data-a="offline">Check cached files</button></div></section>'; }
 function brFieldInput(id, val) {
   if (id === "br-start") { BR.startEdit = val; return; }
   if (!BR.f) return; const k = id.slice(3); if (["date", "hours", "stakes", "buyin", "cashout", "notes"].indexOf(k) < 0) return;
@@ -5062,9 +5184,20 @@ function stopAnalysis(){
   document.getElementById("app")?.removeAttribute("aria-busy");
 }
 function stopAll(){
+  endMulti();
   for(const m of Object.keys(jobs))endJob(m);
   clearTimeout(BOT.holdT); stopAnalysis();
 }
+let booksReady=false,bookBytes=null;
+(async()=>{
+  try{
+    const r=await fetch("preflop.dat");if(!r.ok)throw 0;let b=new Uint8Array(await r.arrayBuffer());
+    if(b[0]===31&&b[1]===139)b=new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+    if(PE.loadBooks(b))bookBytes=b;
+  }catch(e){/* the built-in charts still work */}
+  if(!booksReady||bookBytes){booksReady=true;calculated.clear();if(runner)stopAnalysis();renderSoon()}
+})();
+setTimeout(()=>{if(!booksReady){booksReady=true;renderSoon()}},4000);
 function prepareView(){
   prepared=null;
   const studying=state.tab==="charts"&&explore.on;
@@ -5073,6 +5206,8 @@ function prepareView(){
   const hand=studying?chartSpot().hand:state.hand, app=document.getElementById("app");
   if(!app.innerHTML)app.innerHTML='<header class="top"><div class="brand"><h1><em>GTO</em> Bot</h1></div></header><main><section class="card"><h2>Opening hand</h2><div class="svbar"><i style="width:45%"></i></div></section></main>';
   if(!hand || !studying && BOT.on && !SES.s){stopAll();return true}
+  if(!booksReady&&hand.cards.every(Number.isInteger)){app.setAttribute("aria-busy","true");return false}
+  app.removeAttribute("aria-busy");
   if(!studying && !hand.streets[0].cards.every(Number.isInteger) && ((stackBB()>=40 && hand.pre.acts.filter(a=>a.type==="raise").length<3) || !hand.cards.every(Number.isInteger))){stopAnalysis();return true}
   const profiles={},names={};
   if(!studying&&sesOn()&&SES.s.ex){
@@ -5098,13 +5233,13 @@ function prepareView(){
     if(!runner){
       const code=document.getElementById("engine-src").textContent+String.raw`
         self.onmessage=e=>{
-          const {key,hand,profiles,names,learns}=e.data;for(const x of learns||[])PE.learn(x.key,x.res,x.id);
+          if(e.data.books){PE.loadBooks(e.data.books);return}const {key,hand,profiles,names,learns}=e.data;for(const x of learns||[])PE.learn(x.key,x.res,x.id);
           const analysis=PE.analyze(hand);
           const adjusted=Object.keys(profiles).length ? PE.analyze({...hand,profiles,names}) : null;
           self.postMessage({key,analysis,adjusted});
         };`;
       const url=URL.createObjectURL(new Blob([code],{type:"text/javascript"}));
-      try{runner=new Worker(url);runner.seen=0}finally{URL.revokeObjectURL(url)}
+      try{runner=new Worker(url);runner.seen=0;if(bookBytes)runner.postMessage({books:bookBytes})}finally{URL.revokeObjectURL(url)}
       runner.onmessage=e=>{
         if(e.target!==runner || waiting!==e.data.key)return;
         waiting="";
